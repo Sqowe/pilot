@@ -1,0 +1,28 @@
+cd *
+ls
+ls *
+pwd
+cat *
+head
+head *
+tail
+tail *
+wc
+wc *
+sort
+sort *
+uniq
+uniq *
+cut *
+tr *
+jq *
+grep *
+rg *
+echo *
+date
+which *
+git status
+git diff
+git log
+git show
+firecrawl *

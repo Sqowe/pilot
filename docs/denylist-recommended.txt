@@ -1,0 +1,76 @@
+sudo
+su
+doas
+pkexec
+runas
+rm
+rmdir
+shred
+mkfs
+dd
+diskutil
+fdisk
+truncate
+chown
+chmod
+chgrp
+kill
+killall
+pkill
+shutdown
+reboot
+systemctl
+launchctl
+ssh
+scp
+sftp
+sh -c
+bash -c
+zsh -c
+curl
+wget
+install
+uninstall
+apt
+yum
+dnf
+apk
+git push
+git reset --hard
+git clean
+git filter-branch
+--force
+--hard
+del
+format c:
+takeown
+icacls
+cipher
+Remove-Item
+Stop-Process
+taskkill
+reg
+awk
+mv
+unlink
+-delete
+rsync
+git -C
+git branch -D
+git checkout --
+git restore
+git stash drop
+osascript
+eval
+crontab
+find-generic-password
+find-internet-password
+tccutil
+nvram
+defaults write
+npx
+uvx
+--with
+bash -lc
+sh -ec
+.aws
