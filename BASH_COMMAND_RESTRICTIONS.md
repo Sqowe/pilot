@@ -32,8 +32,9 @@ Three fields, one entry per line:
 
 When either list has any entry, **authoritative mode** is on. The two
 lists become the complete bash policy; the default "ask for bash" rule
-is not consulted. When both are empty, bash commands fall through to
-the default permission rule.
+is not consulted. So an empty trust list next to a filled denylist asks
+about every bash command. When both are empty, bash commands fall through
+to the default permission rule.
 
 ---
 
@@ -42,11 +43,11 @@ the default permission rule.
 A fresh install starts with these lists in place — they are written into the
 config file on the first launch:
 
-| Field            | Value                                                                                                                                                                                                                       |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Trusted commands | `*`                                                                                                                                                                                                                         |
-| Denylist         | 52 patterns: privilege escalation, destructive file operations, ownership changes, process and system control, remote access, network downloads and inline shells, installing software, destructive git, Windows destroyers |
-| Trusted dirs     | `./`, `/tmp`, `~/tmp`                                                                                                                                                                                                       |
+| Field            | Value                                                                                                                                                                                                                                         |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Trusted commands | `*`                                                                                                                                                                                                                                           |
+| Denylist         | 73 patterns: privilege escalation, destructive file operations, ownership changes, process and system control, remote access, network downloads and inline shells, installing software, destructive git, keychain secrets, Windows destroyers |
+| Trusted dirs     | `./`, `/tmp`, `~/tmp`                                                                                                                                                                                                                         |
 
 An install that already has its own lists keeps them: the values in the
 config file win over the shipped defaults, so nothing is overwritten.
@@ -70,6 +71,12 @@ command text. And a denylist pattern is matched against the whole
 sub-command, quotes included — `echo "install docs"` matches `install` and
 asks.
 
+So with `*` in the trust list, the denylist guards against accidents. It does
+not stop a program set on getting round it: `python3 -c '…'` can do what any
+denied command does. A short trust list reverses the rule — what is not listed
+asks — at the cost of many more prompts. See
+["Strict: ask about everything except reading"](#strict-ask-about-everything-except-reading).
+
 To start over, empty both lists in Settings → Bash Commands: with both
 empty the engine has no opinion and the default "ask for bash" rule applies
 again.
@@ -90,10 +97,10 @@ in order. The first check that produces a decision wins.
 3. **Split into sub-commands** on unquoted `&&`, `||`, `;`, `|`, and on
    unquoted line breaks. Each piece is evaluated independently. A
    here-document body stays with the command that opened it.
-4. **Denylist check** on each sub-command. Word-boundary match,
-   case-insensitive. If any sub contains a denylist entry as a distinct
-   word → "ask". The denylist always wins; a trusted sub with a
-   denylist match still asks.
+4. **Denylist check** on each sub-command, as written and as the shell
+   reads it. Word-boundary match, case-insensitive. If any sub contains a
+   denylist entry as a distinct word → "ask". The denylist always wins; a
+   trusted sub with a denylist match still asks.
 5. **Trust check** on each sub-command. Prefix match with `*` as
    wildcard, case-insensitive. If every sub matches some trusted
    pattern and none matched the denylist → "allow". Otherwise → "ask".
@@ -151,6 +158,11 @@ Examples:
 - For flag-style patterns starting with `-` (like `--force`), only the
   left boundary is enforced, so `--force` also catches
   `--force-with-lease`.
+- Looked for twice: in the sub-command as written, and as the shell reads
+  it — quotes removed, escapes resolved, words one space apart, redirection
+  targets included. So `r''m x`, `s\udo ls`, `git "push"` and `git  push` (two
+  spaces) all match. The price: separate arguments can spell a several-word
+  pattern — `echo "git" "push"` matches `git push` and asks.
 
 This means `rm` matches the command `rm -rf /tmp`, `/usr/bin/rm foo`,
 or `(rm file)` but does **not** match `--scrape-formats markdown`
@@ -159,13 +171,13 @@ hacks needed.
 
 Examples:
 
-| Denylist entry | Matches                                                    | Does NOT match                                   |
-| -------------- | ---------------------------------------------------------- | ------------------------------------------------ |
-| `rm`           | `rm file.txt`, `xargs rm -rf`, `/usr/bin/rm foo`, `(rm x)` | `formats`, `markdown`, `firmware`, `confirm_it`  |
-| `--force`      | `git push --force`, `git push --force-with-lease`          | `--reinforce`, `workforce`                       |
-| `sudo`         | `sudo apt install`, `/usr/bin/sudo ls`                     | `pseudocode`, `sudoku-cli`                       |
-| `awk`          | `awk '{print}'`, `cat f \| awk`                            | `hawkish`, `gawk` (use `gawk` entry if needed)   |
-| `rm *`         | **Only** commands literally containing `rm *`              | Does NOT match `rm foo.txt` — the `*` is literal |
+| Denylist entry | Matches                                                              | Does NOT match                                   |
+| -------------- | -------------------------------------------------------------------- | ------------------------------------------------ |
+| `rm`           | `rm file.txt`, `xargs rm -rf`, `/usr/bin/rm foo`, `(rm x)`, `r''m x` | `formats`, `markdown`, `firmware`, `confirm_it`  |
+| `--force`      | `git push --force`, `git push --force-with-lease`                    | `--reinforce`, `workforce`                       |
+| `sudo`         | `sudo apt install`, `/usr/bin/sudo ls`                               | `pseudocode`, `sudoku-cli`                       |
+| `awk`          | `awk '{print}'`, `cat f \| awk`                                      | `hawkish`, `gawk` (use `gawk` entry if needed)   |
+| `rm *`         | **Only** commands literally containing `rm *`                        | Does NOT match `rm foo.txt` — the `*` is literal |
 
 ---
 
@@ -310,25 +322,32 @@ A few notes on that list:
   you want to allow output-teeing, and consider whether to denylist
   destructive paths.
 
-### Pipes that still ask
+### Pipes worth watching
 
-Some programs look like pipeline filters but aren't read-only, and a few
-shapes of the pipe itself keep asking regardless of your trust list.
+Some programs look like pipeline filters but aren't read-only. They ask only
+while your lists say so: **with `*` in the trust list, `cat x | sh` runs without
+a prompt** unless a denylist entry or the trusted-directories check catches it.
 
-| Shape                         | Why it keeps asking                                                                                                                              |
-| ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `... \| sh` / `... \| bash`   | The tail is a shell interpreter; the content piped into it comes from somewhere and can be anything. Never auto-allow unless you mean to.        |
-| `... \| xargs <cmd>`          | `xargs` executes `<cmd>` with stdin-derived arguments. Effectively runs arbitrary commands. The `xargs <cmd>` piece needs its own trust entry.   |
-| `... \| sudo <cmd>`           | `sudo` is in the recommended denylist. Denylist always wins, so even a fully-trusted pipeline asks.                                              |
-| `... \| tee file`             | `tee` writes files. Not destructive by itself, but worth keeping manual unless you've scoped the paths.                                          |
-| `... \| sed -i 's/a/b/' file` | `sed -i` modifies files in place. The piece `sed -i 's/a/b/' file` will match `sed *` if present; denylist `-i ` (trailing space) to force asks. |
-| `cmd \| $(other)`             | Command substitution anywhere in the command forces ask — the syntax guard catches it before the split.                                          |
-| `cmd1 \| cmd2 &`              | Trailing lone `&` (background operator) is caught by the syntax guard and always asks.                                                           |
+| Shape                         | Asks when                                                        | Why it matters                                                                               |
+| ----------------------------- | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `... \| sh` / `... \| bash`   | the tail is not trusted                                          | A shell interpreter runs whatever is piped in. A denylist `sh` would also catch `script.sh`. |
+| `... \| xargs <cmd>`          | `xargs <cmd>` is not trusted                                     | `xargs` runs `<cmd>` with arguments from stdin: effectively arbitrary commands.              |
+| `... \| sudo <cmd>`           | `sudo` is on the denylist, as it is in the shipped list          | Denylist always wins, so even a fully-trusted pipeline asks.                                 |
+| `... \| tee file`             | `tee` is not trusted, or the file is outside trusted directories | `tee` writes files.                                                                          |
+| `... \| sed -i 's/a/b/' file` | `sed -i …` is not trusted, or `sed -i` is on the denylist        | `sed -i` modifies files in place, and the trusted-directories check does not see it.         |
+
+Two shapes ask whatever your lists say:
+
+| Shape             | Why it always asks                                                                                      |
+| ----------------- | ------------------------------------------------------------------------------------------------------- |
+| `cmd \| $(other)` | Command substitution anywhere in the command forces ask — the syntax guard catches it before the split. |
+| `cmd1 \| cmd2 &`  | Trailing lone `&` (background operator) is caught by the syntax guard.                                  |
 
 The engine does not special-case `sh`, `bash`, `xargs`, or `tee`; they're
 only "dangerous tails" in the sense that trusting them is nearly
 equivalent to trusting every command. The recommendation is to keep them
-out of the trust list and let them prompt each time.
+out of the trust list and let them prompt each time — which takes a trust
+list that is not `*`.
 
 ### Quoted operators
 
@@ -594,6 +613,7 @@ sudo
 | `cat file \| head -100`       | ask      | `cat file` is trusted, but `head -100` is not.                        |
 | `cat file \| sed 's/a/b/'`    | allow    | Both subs match (`cat *`, `sed *`).                                   |
 | `sudo ls`                     | ask      | Denylist word `sudo` matches. Denylist beats trust.                   |
+| `s\udo ls`                    | ask      | Denylist word `sudo` matches as the shell reads the command.          |
 | `ls --force`                  | ask      | Denylist word `--force` matches.                                      |
 | `cat firmware.bin`            | allow    | `rm` denylist does NOT match inside "firmware" (word boundary).       |
 | `echo "pseudocode"`           | allow    | `sudo` denylist does NOT match inside "pseudocode" (word boundary).   |
@@ -614,13 +634,13 @@ session-scoped memory: "for this session, always allow tool X without
 prompting." For the **bash** tool specifically, the list engine runs
 _before_ that memory is consulted. This means:
 
-- Clicking "Allow always" on a one-off bash call does **not** blanket-
-  allow every future bash command in the session.
-- Your denylist keeps biting for the rest of the session.
-- Commands that neither match a list entry nor trip the syntax guard
-  fall through to the session memory — so if you do click "Allow
-  always" and then run something totally unrelated to your lists, that
-  unrelated command will still auto-run until the session ends.
+- While either list has an entry, "Allow always" changes nothing for bash.
+  The lists are the complete policy, so a command they ask about asks again,
+  every time — a denied one, and also one that is simply not on the trust list.
+- With both lists empty there is nothing to consult first, so the memory does
+  apply: after one "Allow always" every bash command runs without a prompt
+  until the session ends, `rm` included. Only a visible write outside the
+  trusted directories still asks.
 
 For non-bash tools (`write`, `edit`, `read`, etc.) "Allow always"
 works as it always did: approving once short-circuits the rules for
@@ -706,10 +726,72 @@ rm
 --force
 ```
 
+### "Strict: ask about everything except reading"
+
+Keep the shipped denylist and replace `*` in the trust list with this:
+
+```
+# Trusted
+cd *
+ls
+ls *
+pwd
+cat *
+head
+head *
+tail
+tail *
+wc
+wc *
+sort
+sort *
+uniq
+uniq *
+cut *
+tr *
+jq *
+grep *
+rg *
+echo *
+date
+which *
+git status
+git diff
+git log
+git show
+firecrawl *
+```
+
+What is not on the list asks, so `python3 script.py`, `cp a /etc/x`,
+`sed -i … ~/.zshrc`, `cat x | sh` and `r''m x` all ask.
+
+It is not the shipped default because of its price. On one developer's 2350
+commands over a month it asked about 45% of them, about 16 prompts in a typical
+session against 2 with `*`, and:
+
+- a bundled skill's script asks each time, because `python` and `uv run` are not
+  on the list. Adding them gives back what the list took away, since either can
+  run anything;
+- "Allow always" does not quiet these prompts (see
+  [Interaction with "Allow always"](#interaction-with-allow-always));
+- a scheduled task set to run automatically is blocked on every command not on the
+  list.
+
+What still runs: `firecrawl … -o /etc/x.json`, because `firecrawl *` trusts the whole
+command. And an entry with no `*` matches the start of a command, so `ls` also lets
+`lsof` through.
+
 ---
 
 ## Known limitations
 
+- The denylist reads the command's own text. It does not see a command name
+  computed when the command runs (`A=r; B=m; $A$B x`), a wildcard that expands
+  to one (`/bin/r[m] x`), or what another program is given to run
+  (`eval "r''m x"`, `python3 -c '…'`, `bash x.sh`, a hidden word in a here-document
+  fed to a shell). Under `*` in the trust list these run without a prompt unless the
+  program itself is denied (`eval` is in the shipped list); under a short trust list
+  they ask because they are not trusted.
 - `*` in the denylist is literal, not a wildcard. (Inconsistent with
   the trust list — noted for a future UX fix.)
 - The `{fd}>&N` brace form isn't recognized as redirection and still

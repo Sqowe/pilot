@@ -13,7 +13,7 @@
  * `./scan` — so the syntax guard, the splitter and the write-target check
  * cannot disagree about what a command says.
  */
-import { scanBashCommand } from './scan';
+import { scanBashCommand, type ScannedSubCommand, type ScannedWord } from './scan';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -114,6 +114,36 @@ function _testDenylistRe(re: RegExp, command: string): boolean {
   return false;
 }
 
+/** A word as the shell reads it. A part whose value cannot be known matches no pattern. */
+function _wordAsShellReadsIt(word: ScannedWord): string {
+  return word.segments
+    .map((segment) => {
+      switch (segment.kind) {
+        case 'literal':
+          return segment.text;
+        case 'tilde':
+          return '~';
+        case 'variable':
+          return `$${segment.name}`;
+        default:
+          return '\0';
+      }
+    })
+    .join('');
+}
+
+/**
+ * A sub-command as the shell reads it: quotes removed, escapes resolved, words
+ * one space apart, redirection targets included. Denylist patterns are matched
+ * against this as well as the text as written, so `r''m`, `s\udo` and
+ * `git  push` cannot differ from what they run as. Checking both means this can
+ * only add a prompt, never remove one.
+ */
+function _subCommandAsShellReadsIt(sub: ScannedSubCommand): string {
+  const targets = sub.redirects.flatMap((redirect) => (redirect.target ? [redirect.target] : []));
+  return [...sub.words, ...targets].map(_wordAsShellReadsIt).join(' ');
+}
+
 /**
  * Check whether `command` starts with `pattern`, where `*` is a wildcard for
  * any character sequence. Anchored at the start of the command; matching is
@@ -204,7 +234,8 @@ export function containsUnsupportedShellSyntax(command: string): boolean {
  *                 own default rule in those cases.
  *
  * Denylist patterns are matched against the whole text of a sub-command,
- * including the body of any here-document it opens.
+ * including the body of any here-document it opens, and against the
+ * sub-command as the shell reads it.
  */
 export function explainBashPermission(
   command: string,
@@ -228,10 +259,9 @@ export function explainBashPermission(
     return { decision: 'ask', reason: { kind: 'unsupported-syntax', detail: scan.unsupported } };
   }
 
-  const subs = scan.subCommands.map((sub) => sub.text);
   // An otherwise-empty command after splitting (e.g. `   ;   `) still
   // triggers authoritative mode — require manual approval.
-  if (subs.length === 0) return { decision: 'ask', reason: { kind: 'empty' } };
+  if (scan.subCommands.length === 0) return { decision: 'ask', reason: { kind: 'empty' } };
 
   // Precompile patterns once to avoid repeated RegExp construction per
   // sub-command (avoids O(n×m) regex allocation with larger lists).
@@ -239,16 +269,19 @@ export function explainBashPermission(
   const trustedRes = trustedPatterns.map(_buildTrustedPrefixRe);
 
   let firstUntrusted: string | null = null;
-  for (const sub of subs) {
-    const deniedIndex = deniedRes.findIndex((re) => _testDenylistRe(re, sub));
+  for (const sub of scan.subCommands) {
+    const asRead = _subCommandAsShellReadsIt(sub);
+    const deniedIndex = deniedRes.findIndex(
+      (re) => _testDenylistRe(re, sub.text) || _testDenylistRe(re, asRead)
+    );
     if (deniedIndex !== -1) {
       return {
         decision: 'ask',
-        reason: { kind: 'denied', pattern: deniedPatterns[deniedIndex], subCommand: sub },
+        reason: { kind: 'denied', pattern: deniedPatterns[deniedIndex], subCommand: sub.text },
       };
     }
-    if (firstUntrusted === null && !trustedRes.some((re) => re.test(sub))) {
-      firstUntrusted = sub;
+    if (firstUntrusted === null && !trustedRes.some((re) => re.test(sub.text))) {
+      firstUntrusted = sub.text;
     }
   }
   if (firstUntrusted !== null) {

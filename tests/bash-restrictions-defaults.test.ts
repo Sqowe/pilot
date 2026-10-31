@@ -80,6 +80,67 @@ describe('shipped bash restriction defaults', () => {
       }
     });
 
+    it('catches other ways to delete, overwrite, reach out or run code', () => {
+      const dangerous = [
+        'mv ~/Documents /tmp/gone',
+        'unlink x',
+        'find . -delete',
+        'rsync -a a /etc/x',
+        'git -C /x push',
+        'git -c a=b push',
+        'git branch -D x',
+        'git checkout -- .',
+        'git restore .',
+        'git stash drop',
+        "osascript -e 'x'",
+        'eval "ls"',
+        'crontab x',
+        'security find-generic-password -w',
+        'security find-internet-password -w',
+        'tccutil reset All',
+        'nvram a=b',
+        'defaults write a b c',
+        'npx x',
+        'uvx x',
+        "bash -lc 'ls'",
+        "sh -ec 'ls'",
+      ];
+      for (const command of dangerous) {
+        expect(decideBashPermission(command, { trusted, denied })).toBe('ask');
+      }
+    });
+
+    it('leaves everyday commands alone, skills and scripts included', () => {
+      const everyday = [
+        'ls -la',
+        'cat README.md',
+        'grep -rn "decidePermission" src',
+        'git status',
+        'git diff',
+        'git log --oneline',
+        'git checkout main',
+        'git checkout -b x',
+        'git commit -m "x"',
+        'npm run build',
+        'npm test',
+        'cargo build --release',
+        'python3 script.py',
+        'uv run script.py',
+        'uv run --with lxml python3 a.py',
+        'mkdir -p out',
+        'du -sh node_modules',
+        'bash script.sh',
+        'npm run format',
+        'cp a b',
+        "awk '{print $1}' a.txt",
+        'firecrawl search "how to move files"',
+        'firecrawl search "security review"',
+      ];
+      for (const command of everyday) {
+        expect(decideBashPermission(command, { trusted, denied })).toBe('allow');
+      }
+    });
+
     it('catches a shell run of downloaded code, and an inline shell', () => {
       // `curl` and `wget` catch the download itself; the `-c` patterns catch
       // an inline shell script.
@@ -119,6 +180,12 @@ describe('shipped bash restriction defaults', () => {
       expect(decideBashPermission('sudo rm -rf /', { trusted, denied })).toBe('ask');
       expect(decideBashPermission('ls -la', { trusted, denied })).toBe('allow');
       expect(decideBashPermission('npm run build', { trusted, denied })).toBe('allow');
+    });
+
+    it('asks for a denied command with its name hidden by quotes or an escape', () => {
+      expect(decideBashPermission("r''m -rf /", { trusted, denied })).toBe('ask');
+      expect(decideBashPermission('s\\udo ls', { trusted, denied })).toBe('ask');
+      expect(decideBashPermission("git p''ush origin", { trusted, denied })).toBe('ask');
     });
   });
 

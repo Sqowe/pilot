@@ -7,6 +7,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **A new install's denylist grows from 52 to 73 patterns.** The agent now also asks
+  before `mv`, `unlink`, `find -delete` and `rsync`; before `git restore`,
+  `git checkout --`, `git branch -D`, `git stash drop` and `git -C`; before `eval`,
+  `osascript`, `bash -lc` and `sh -ec`; before `npx` and `uvx`; before `crontab`,
+  `defaults write`, `tccutil` and `nvram`; and before reading a password from the
+  macOS keychain. On 2350 real commands the share that asks went from 9.8% to 10.9%.
+  Existing installations keep the lists they already have.
+- **A stricter trust list is now written down as a ready-made recipe.** With it, whatever
+  is not on the list asks. It is in `BASH_COMMAND_RESTRICTIONS.md` and is not the default:
+  on the same commands it asked about 45% of them, a bundled skill's script included.
+
+### Security
+
+- **Quotes and backslashes no longer hide a command from the denylist.** The denylist
+  compared its patterns with the command as written, while the shell runs it with the
+  quotes and escapes removed. So `r''m x`, `s\udo ls`, `git "push"` and `git  push` (two
+  spaces) were not seen as `rm`, `sudo` and `git push`, and ran without a prompt wherever
+  the trust list let them. Patterns are now also checked against the command as the shell
+  reads it. This can only add a prompt, never remove one; on 2350 real commands it added
+  none. It closes this one gap: with `*` in the trust list the denylist still cannot see
+  inside `python3 -c '…'` or a script, and `BASH_COMMAND_RESTRICTIONS.md` now says so
+  plainly.
+
+### Fixed
+
+- **`BASH_COMMAND_RESTRICTIONS.md` described two behaviours wrongly.** `cat x | sh` does
+  not ask regardless of the trust list — with `*` it runs without a prompt. And "Allow
+  always" does not let unrelated bash commands through while either list has an entry:
+  they keep asking. With both lists empty it lets every bash command through for the
+  rest of the session, which the document did not say.
+
 ## [1.5.0] - 2026-10-24
 
 ### Changed

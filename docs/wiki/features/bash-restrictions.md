@@ -24,8 +24,9 @@ inside the project but ask before it writes anywhere else.
    `ls *`, `git status*`, `npm run *`. Matching commands run without prompting.
    The shipped value is `*`, which matches every command.
 3. **Denied commands** — patterns that always force a prompt, e.g. `rm`, `sudo`,
-   `git push`, `--force`. A deny hit wins even over a trust match. A fresh
-   install already ships a list of the usual destructive ones.
+   `git push`, `--force`. A deny hit wins even over a trust match. Quotes and
+   backslashes do not hide a word: `r''m` counts as `rm`. A fresh install
+   already ships a list of the usual destructive ones.
 4. **Trusted directories** — the directories the agent may write to without being
    asked, one per line. A write inside them runs; a write anywhere else asks.
    This covers the `write` and `edit` tools and the places a shell command
@@ -39,7 +40,10 @@ list, or a write outside the trusted directories.
 
 > **Not a sandbox.** Trusted directories check the writes that can be read from the command
 > itself. What a program writes on its own (`python3 script.py`) cannot be seen. Your home
-> directory and the file-system root are not accepted as entries.
+> directory and the file-system root are not accepted as entries. The denied commands read
+> the command text in the same way, so with `*` as the trust list they guard against accidents,
+> not against a script set on getting round them. A short trust list asks about everything
+> not on it, at the cost of many more prompts.
 
 <!-- derived:diagram source=src/shared/bash-restrictions/engine.ts -->
 
@@ -75,7 +79,7 @@ flowchart TD
 | Setting                    | Default                         | What it does                                                 |
 | -------------------------- | ------------------------------- | ------------------------------------------------------------ |
 | `bashTrustedCommands`      | `*`                             | Prefix patterns (with `*` wildcard) auto-approved.           |
-| `bashDenylist`             | 52 destructive-command patterns | Patterns that always force a prompt.                         |
+| `bashDenylist`             | 73 destructive-command patterns | Patterns that always force a prompt.                         |
 | `trustedDirectories`       | `./`, `/tmp`, `~/tmp`           | Directories the agent may write to without being asked.      |
 | `permissionTimeoutSeconds` | `300`                           | Seconds before an approval auto-denies (`0` = wait forever). |
 

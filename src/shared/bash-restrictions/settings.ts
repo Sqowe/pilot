@@ -94,9 +94,14 @@ export const DEFAULT_BASH_DENYLIST: readonly string[] = Object.freeze([
   'doas',
   'pkexec',
   'runas',
-  // Destructive file operations.
+  // Destructive file operations. `mv` is here because, with `rm` asking, moving
+  // a file out of the way is the obvious substitute, and the trusted-directories
+  // check cannot see where it lands.
   'rm',
   'rmdir',
+  'unlink',
+  '-delete',
+  'mv',
   'shred',
   'mkfs',
   'dd',
@@ -115,10 +120,15 @@ export const DEFAULT_BASH_DENYLIST: readonly string[] = Object.freeze([
   'reboot',
   'systemctl',
   'launchctl',
+  'crontab',
+  'defaults write',
+  'tccutil',
+  'nvram',
   // Remote access.
   'ssh',
   'scp',
   'sftp',
+  'rsync',
   // Network downloads and shell execution of what was downloaded.
   // The `-c` patterns are literal two-word strings: they catch an inline
   // shell script (`sh -c "..."`, `bash -c "..."`) and leave `du -sh` and
@@ -126,22 +136,37 @@ export const DEFAULT_BASH_DENYLIST: readonly string[] = Object.freeze([
   'sh -c',
   'bash -c',
   'zsh -c',
+  'bash -lc',
+  'sh -ec',
+  'eval',
+  'osascript',
   'curl',
   'wget',
-  // Installing software.
+  // Installing software, and running a package straight from the network.
   'install',
   'uninstall',
   'apt',
   'yum',
   'dnf',
   'apk',
-  // Destructive git.
+  'npx',
+  'uvx',
+  // Destructive git. `git -C` is here because `git -C dir push` does not read
+  // as `git push`; matching ignores case, so it also catches `git -c key=value`.
   'git push',
   'git reset --hard',
   'git clean',
   'git filter-branch',
+  'git branch -D',
+  'git checkout --',
+  'git restore',
+  'git stash drop',
+  'git -C',
   '--force',
   '--hard',
+  // Secrets in the macOS keychain.
+  'find-generic-password',
+  'find-internet-password',
   // Windows.
   'del',
   'format c:',

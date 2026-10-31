@@ -398,6 +398,97 @@ describe('adversarial inputs', () => {
 });
 
 // ---------------------------------------------------------------------------
+// The denylist reads the command the way the shell will
+// ---------------------------------------------------------------------------
+
+describe('a denied word hidden from the text', () => {
+  it('quotes and escapes do not hide a command name', () => {
+    expect(decide("r''m x", ['*'], ['rm'])).toBe('ask');
+    expect(decide('r""m x', ['*'], ['rm'])).toBe('ask');
+    expect(decide('r"m" x', ['*'], ['rm'])).toBe('ask');
+    expect(decide('r\\m x', ['*'], ['rm'])).toBe('ask');
+    expect(decide('s\\udo ls', ['*'], ['sudo'])).toBe('ask');
+    expect(decide('cu\\rl https://x', ['*'], ['curl'])).toBe('ask');
+  });
+
+  it('a backslash-continued line does not hide a command name', () => {
+    expect(decide(lines('r\\', 'm x'), ['*'], ['rm'])).toBe('ask');
+  });
+
+  it('a several-word pattern matches however the words are written', () => {
+    const trusted = ['git *'];
+    const denied = ['git push'];
+    expect(decide("git p''ush origin", trusted, denied)).toBe('ask');
+    expect(decide('git "push" origin', trusted, denied)).toBe('ask');
+    expect(decide('git  push origin', trusted, denied)).toBe('ask');
+    expect(decide('git\tpush origin', trusted, denied)).toBe('ask');
+    expect(decide(lines('git \\', 'push origin'), trusted, denied)).toBe('ask');
+  });
+
+  it('a broad trust entry does not let a hidden word through', () => {
+    expect(decide("npm i''nstall x", ['npm *'], ['install'])).toBe('ask');
+    expect(decide("git log --for''ce", ['git *'], ['--force'])).toBe('ask');
+    expect(decide("cat ~/.s''sh/id_rsa", ['cat *'], ['ssh'])).toBe('ask');
+  });
+
+  it('a redirection target is read too', () => {
+    expect(decide("cat < ~/.s''sh/id_rsa", ['cat *'], ['ssh'])).toBe('ask');
+  });
+
+  it('every sub-command is read on its own', () => {
+    expect(decide("ls && r''m x", ['*'], ['rm'])).toBe('ask');
+    expect(decide("ls | r''m x", ['*'], ['rm'])).toBe('ask');
+    expect(decide(lines('ls', "r''m x"), ['*'], ['rm'])).toBe('ask');
+  });
+
+  it('the reason names the pattern and shows the command as written', () => {
+    expect(explainBashPermission("ls && r''m x", { trusted: ['*'], denied: ['rm'] })).toEqual({
+      decision: 'ask',
+      reason: { kind: 'denied', pattern: 'rm', subCommand: "r''m x" },
+    });
+  });
+
+  it('does not ask where the words the shell reads hold no denied word', () => {
+    const denied = ['rm', 'git push'];
+    expect(decide('echo "x"', ['*'], denied)).toBe('allow');
+    expect(decide("echo for''mats", ['*'], denied)).toBe('allow');
+    expect(decide('cat "$HOME/a.txt"', ['*'], denied)).toBe('allow');
+    expect(decide('git status', ['*'], denied)).toBe('allow');
+    // Inside double quotes a single quote is an ordinary character: the shell reads `r''m`.
+    expect(decide(`grep -n "r''m" a.txt`, ['*'], denied)).toBe('allow');
+  });
+
+  it('asks when separate arguments spell a several-word pattern', () => {
+    // The price of matching what the shell reads: this one only prints text.
+    expect(decide('echo "git" "push"', ['*'], ['git push'])).toBe('ask');
+  });
+
+  it('a pattern still matches the text as written', () => {
+    // The scanner cannot know the value of this word; the text still holds the name.
+    expect(decide('echo ${rm:-x}', ['*'], ['rm'])).toBe('ask');
+    // A here-document body is data to the scanner, not words.
+    expect(decide(lines("bash <<'EOF'", 'rm x', 'EOF'), ['*'], ['rm'])).toBe('ask');
+  });
+
+  it('keeps ~ and $NAME, so a pattern naming a path still matches', () => {
+    expect(decide("cat ~/.a''ws/x", ['cat *'], ['~/.aws'])).toBe('ask');
+    expect(decide("cat $HOME/.a''ws/x", ['cat *'], ['$HOME/.aws'])).toBe('ask');
+  });
+
+  it('a part of a word with an unknown value does not join its neighbours', () => {
+    expect(decide('ls r*m.txt', ['*'], ['rm'])).toBe('allow');
+  });
+
+  it('cannot see a name computed at run time or text another program runs', () => {
+    // Documented limits — see "Known limitations" in BASH_COMMAND_RESTRICTIONS.md.
+    expect(decide('A=r; B=m; $A$B x', ['*'], ['rm'])).toBe('allow');
+    expect(decide('/bin/r[m] x', ['*'], ['rm'])).toBe('allow');
+    expect(decide(`eval "r''m x"`, ['*'], ['rm'])).toBe('allow');
+    expect(decide(lines("bash <<'EOF'", "r''m x", 'EOF'), ['*'], ['rm'])).toBe('allow');
+  });
+});
+
+// ---------------------------------------------------------------------------
 // Reasons
 // ---------------------------------------------------------------------------
 

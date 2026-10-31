@@ -103,7 +103,7 @@ Workspace overrides live in `{workspace}/.cowork/prompts/`.
 | Setting                    | Default                         | What it does                                                 |
 | -------------------------- | ------------------------------- | ------------------------------------------------------------ |
 | `bashTrustedCommands`      | `*`                             | Prefix patterns (with `*`) auto-approved.                    |
-| `bashDenylist`             | 52 destructive-command patterns | Patterns that always force a prompt.                         |
+| `bashDenylist`             | 73 destructive-command patterns | Patterns that always force a prompt.                         |
 | `trustedDirectories`       | `./`, `/tmp`, `~/tmp`           | Directories the agent may write to without being asked.      |
 | `permissionTimeoutSeconds` | `300`                           | Seconds before an approval auto-denies (`0` = wait forever). |
 
