@@ -29,8 +29,12 @@ import {
   sanitizeTrustedDirectories,
   type BashCommandLists,
 } from '../../shared/bash-restrictions';
-// The write-zone check resolves real paths; it lives outside the fs-free barrel above.
+// These two resolve real paths; they live outside the fs-free barrel above.
 import { checkBashWriteZone } from '../../shared/bash-restrictions/write-zone';
+import {
+  checkBashSecretLocations,
+  checkReadToolSecretLocation,
+} from '../../shared/bash-restrictions/secret-locations';
 import {
   buildWriteZone,
   decideWriteToolZone,
@@ -343,12 +347,28 @@ export function decidePermissionDetailed(
       });
       return { action: 'ask', reason: detail.reason };
     }
+    // A place where secrets are kept asks whatever the lists say, and with both
+    // lists empty it still comes before the session memory below.
+    const secretReason = checkBashSecretLocations(cmd);
+    if (secretReason) return { action: 'ask', reason: secretReason };
     const zoneContext = writeZoneContextFor(sessionId);
     if (zoneContext) {
       const zoneReason = checkBashWriteZone(cmd, zoneContext);
       if (zoneReason) return { action: 'ask', reason: zoneReason };
     }
     if (bashDecision) return { action: bashDecision };
+  }
+
+  // Reading a place where secrets are kept. Decided BEFORE the session "always
+  // allow" memory for the same reason as bash: one "Allow always" click on `read`
+  // must not cover secrets. The user's own rule for the tool can still say deny.
+  const secretRead = checkReadToolSecretLocation(lowered, input, {
+    cwd: sessionCwdMap.get(sessionId),
+  });
+  if (secretRead) {
+    return matchGenericRule(lowered, input) === 'deny'
+      ? { action: 'deny' }
+      : { action: 'ask', reason: secretRead };
   }
 
   // File-writing tools, when trusted directories are configured. Decided

@@ -7,6 +7,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Places where secrets are kept now always ask, on every installation.** Reading was
+  free: the `read` tool ran without a prompt anywhere, so a web page that misled the
+  agent could have it read a private key and send it out with no question at any step.
+  Now `read`, and any bash command that names one of these places, asks first:
+  `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`,
+  `~/.config/gcloud`, `~/.config/gh`, `~/.docker/config.json`, `~/Library/Keychains`, and
+  `.env` files anywhere (templates such as `.env.example` do not ask). "Allow always" does
+  not cover them. The list is in the code, so it also reaches installations that keep
+  their own lists. On one developer's month of real calls it asked about 0 of 304 reads
+  and 3 of 2350 bash commands. The standalone `pi` extension gets the same check once it
+  is configured, for `grep`, `find` and `ls` as well.
+
+  This is not a sandbox: it cannot see what a script opens on its own, a name built when
+  the command runs, or a search from a folder above such as `find ~ -name credentials`.
+  `BASH_COMMAND_RESTRICTIONS.md` lists what it does not see.
+
+### Fixed
+
+- **The approvals page in the docs said all file work is confined to the workspace.** It
+  is not: the agent could always read outside it. The page now says what asks and what
+  does not.
+
 ## [1.5.1] - 2026-10-31
 
 ### Changed

@@ -45,6 +45,14 @@ list, or a write outside the trusted directories.
 > not against a script set on getting round them. A short trust list asks about everything
 > not on it, at the cost of many more prompts.
 
+**Places where secrets are kept always ask**, whatever your lists say and even after you
+choose to always allow a tool: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`,
+`~/.npmrc`, `~/.pypirc`, `~/.config/gcloud`, `~/.config/gh`, `~/.docker/config.json`,
+`~/Library/Keychains`, and `.env` files anywhere (templates such as `.env.example` do not
+ask). This covers the agent reading such a file and any shell command that names one. It
+cannot be turned off, and it cannot see what a script opens on its own. Other files can be
+read without asking.
+
 <!-- derived:diagram source=src/shared/bash-restrictions/engine.ts -->
 
 ```mermaid

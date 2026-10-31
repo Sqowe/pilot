@@ -31,6 +31,11 @@ import {
   type BashDecision,
 } from './engine';
 import { scanBashCommand, type ScannedSubCommand, type ScannedWord } from './scan';
+import {
+  checkBashSecretLocations,
+  describeSecretLocationReason,
+  type SecretLocationReason,
+} from './secret-locations';
 
 // ---------------------------------------------------------------------------
 // Public types
@@ -39,8 +44,8 @@ import { scanBashCommand, type ScannedSubCommand, type ScannedWord } from './sca
 /** Why the write-zone check made a bash command ask. */
 export type BashZoneReason = WriteZoneReason | { kind: 'unsupported-syntax'; detail: string };
 
-/** Any reason a bash command asks: from the command lists or from the write zone. */
-export type BashReason = BashAskReason | BashZoneReason;
+/** Any reason a bash command asks: the command lists, a secret location, or the write zone. */
+export type BashReason = BashAskReason | BashZoneReason | SecretLocationReason;
 
 export interface BashZoneDecision {
   decision: BashDecision;
@@ -315,12 +320,12 @@ export function checkBashWriteZone(command: string, ctx: WriteZoneContext): Bash
 
 /**
  * The full bash decision: the command lists first, then — only when they did
- * not already ask — the write zone.
+ * not already ask — a place where secrets are kept, then the write zone.
  *
- * The zone can only add an `ask`; it never turns the lists' `ask` into
- * `allow`, and it never makes an untrusted command trusted. When both lists
- * are empty the result is `null` (the host's own default applies) unless the
- * zone objects.
+ * The last two can only add an `ask`; they never turn the lists' `ask` into
+ * `allow`, and they never make an untrusted command trusted. When both lists
+ * are empty the result is `null` (the host's own default applies) unless one of
+ * them objects.
  */
 export function decideBashWithZone(
   command: string,
@@ -329,6 +334,8 @@ export function decideBashWithZone(
 ): BashZoneDecision {
   const detail = explainBashPermission(command, lists);
   if (detail.decision === 'ask') return detail;
+  const secretReason = checkBashSecretLocations(command);
+  if (secretReason !== null) return { decision: 'ask', reason: secretReason };
   const zoneReason = checkBashWriteZone(command, ctx);
   if (zoneReason !== null) return { decision: 'ask', reason: zoneReason };
   return detail;
@@ -348,6 +355,8 @@ export function describeBashReason(reason: BashReason): string {
     }
     case 'empty':
       return 'there is nothing to run';
+    case 'secret-location':
+      return describeSecretLocationReason(reason);
     default:
       return describeWriteZoneReason(reason);
   }

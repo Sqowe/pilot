@@ -78,8 +78,8 @@ function normalizeLikePi(
 }
 
 /**
- * Resolve the `path` argument of pi's `write` / `edit` tools exactly the way
- * pi does before it touches the file.
+ * Resolve the `path` argument of pi's `read` / `write` / `edit` tools exactly
+ * the way pi does before it touches the file.
  *
  * This is a MIRROR of pi's `resolveToCwd(path, cwd)`
  * (`dist/core/tools/path-utils.js` → `resolvePath` in `dist/utils/paths.js`,

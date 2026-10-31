@@ -12,9 +12,12 @@
  * call writes: visible bash write targets, and the `path` of the `write` /
  * `edit` tools (docs/design/trusted-directories.md).
  *
+ * Once anything is configured, a place where secrets are kept always asks: in
+ * the bash command's text, and in the `path` of the read tools.
+ *
  * The decision→result logic is extracted into the async functions
- * `resolveBashToolCall` and `resolveWriteToolCall` so it can be unit-tested
- * without a live pi process.
+ * `resolveBashToolCall`, `resolveWriteToolCall` and `resolveReadToolCall` so it
+ * can be unit-tested without a live pi process.
  */
 import type { ExtensionAPI, ExtensionUIDialogOptions } from '@earendil-works/pi-coding-agent';
 import { isToolCallEventType } from '@earendil-works/pi-coding-agent';
@@ -27,11 +30,16 @@ import {
 // vi.spyOn(sharedModule, 'decideBashPermission') without being blocked by
 // the local-reference capture that named imports create.
 import * as bashRestrictionsModule from '../../src/shared/bash-restrictions';
-// The write-zone check resolves real paths; it is kept out of the fs-free barrel above.
+// These two resolve real paths; they are kept out of the fs-free barrel above.
 import {
   checkBashWriteZone,
   describeBashReason,
 } from '../../src/shared/bash-restrictions/write-zone';
+import {
+  checkBashSecretLocations,
+  checkReadToolSecretLocation,
+  describeSecretLocationReason,
+} from '../../src/shared/bash-restrictions/secret-locations';
 import {
   DISABLED_WRITE_ZONE,
   decideWriteToolZone,
@@ -87,7 +95,8 @@ const MISSING_COMMAND_REASON = 'Blocked by bash restrictions (missing command)';
 
 /** What the block reasons call the gate that stopped a tool. */
 function gateName(toolName: string): string {
-  return toolName === 'bash' ? 'bash restrictions' : 'trusted directories';
+  if (toolName === 'bash') return 'bash restrictions';
+  return toolName === 'write' || toolName === 'edit' ? 'trusted directories' : 'secret locations';
 }
 
 function denyReason(toolName: string): string {
@@ -220,9 +229,12 @@ async function presentAsk(
  *
  * Decision, in order:
  *   1. The command lists (when either is non-empty): `'ask'` stays `'ask'`.
- *   2. The write zone (when `trustedDirectories` is configured), only if step 1
- *      did not already ask: a visible write outside the zone → `'ask'`. The
- *      zone can only add a prompt — it never makes an untrusted command trusted.
+ *   2. A place where secrets are kept, named in the command → `'ask'`.
+ *   3. The write zone (when `trustedDirectories` is configured), only if step 1
+ *      did not already ask: a visible write outside the zone → `'ask'`.
+ *
+ * Steps 2 and 3 can only add a prompt — they never make an untrusted command
+ * trusted. With nothing configured the gate is inactive, step 2 included.
  *
  * Outcomes:
  *   - `'allow'` or `null` (nothing configured) → `undefined` (let pi run it)
@@ -277,6 +289,14 @@ export async function resolveBashToolCall(
           denied,
         });
         if (detail.reason) reasonText = describeBashReason(detail.reason);
+      }
+    }
+
+    if (decision === 'allow' || decision === null) {
+      const secretReason = checkBashSecretLocations(safeCommand);
+      if (secretReason !== null) {
+        decision = 'ask';
+        reasonText = describeBashReason(secretReason);
       }
     }
 
@@ -353,6 +373,54 @@ export async function resolveWriteToolCall(
   }
 }
 
+/**
+ * Map a `read` / `grep` / `find` / `ls` call to a pi tool_call result.
+ *
+ *   - nothing configured, or the path is not a place where secrets are kept
+ *     → `undefined`
+ *   - otherwise → dialog (interactive) or block (headless)
+ *
+ * With nothing configured the gate stays inactive, as it does for bash: this
+ * extension must not start asking until the user has set it up.
+ */
+export async function resolveReadToolCall(
+  toolName: string,
+  input: Record<string, unknown> | null | undefined,
+  ctx: BashCtx,
+  settings: BashRestrictionsSettings,
+  zoneSession: WriteZoneSession | undefined
+): Promise<BlockResult | undefined> {
+  try {
+    const trusted = Array.isArray(settings.trusted) ? settings.trusted : [];
+    const denied = Array.isArray(settings.denied) ? settings.denied : [];
+    const isOptedIn = trusted.length > 0 || denied.length > 0;
+    if (!isOptedIn && zoneSession?.zone.enabled !== true) return undefined;
+
+    const reason = checkReadToolSecretLocation(toolName, input, {
+      cwd: zoneSession?.cwd,
+      homeDir: zoneSession?.homeDir,
+      platform: zoneSession?.platform,
+    });
+    if (reason === null) return undefined;
+
+    const rawPath = typeof input?.path === 'string' ? input.path : '(no path)';
+    return await presentAsk(
+      {
+        toolName,
+        heading: 'Read from a place where secrets are kept',
+        summary: `${toolName} ${rawPath}`,
+        reasonText: describeSecretLocationReason(reason),
+      },
+      ctx,
+      settings
+    );
+  } catch (err) {
+    console.error('[bash-restrictions] Internal error (err suppressed for safety)');
+    void err;
+    return { block: true, reason: 'Blocked by secret locations (internal error)' };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Pi extension factory (default export)
 // ---------------------------------------------------------------------------
@@ -422,7 +490,12 @@ export default function (pi: ExtensionAPI): void {
     // The two permission layers are independent; this extension runs first.
     const isBash = isToolCallEventType('bash', event);
     const isWrite = isToolCallEventType('write', event) || isToolCallEventType('edit', event);
-    if (!isBash && !isWrite) return undefined;
+    const isRead =
+      isToolCallEventType('read', event) ||
+      isToolCallEventType('grep', event) ||
+      isToolCallEventType('find', event) ||
+      isToolCallEventType('ls', event);
+    if (!isBash && !isWrite && !isRead) return undefined;
 
     // The write zone is resolved against the session's working directory. If
     // the tool runs in a different one, rebuild before deciding.
@@ -436,6 +509,18 @@ export default function (pi: ExtensionAPI): void {
       // Defensively coerce at runtime in case the SDK emits a malformed event.
       const command = typeof event.input?.command === 'string' ? event.input.command : '';
       return resolveBashToolCall(command, ctx, settings, zoneSession);
+    }
+
+    // The read tools carry the target in `input.path`, optional except for `read`
+    // (dist/core/tools/read.d.ts, grep.d.ts, find.d.ts, ls.d.ts).
+    if (isRead) {
+      return resolveReadToolCall(
+        event.toolName,
+        event.input as Record<string, unknown>,
+        ctx,
+        settings,
+        zoneSession
+      );
     }
 
     // write / edit: both carry the target in `input.path`

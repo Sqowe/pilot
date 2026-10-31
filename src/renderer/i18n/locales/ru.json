@@ -1451,7 +1451,8 @@
       "empty": "Выполнять нечего.",
       "write-outside": "Запись вне доверенных директорий: {{path}}",
       "write-protected": "Запись в файл настроек разрешений: {{path}}",
-      "write-undetermined": "Не удалось определить, куда идёт запись: {{detail}}"
+      "write-undetermined": "Не удалось определить, куда идёт запись: {{detail}}",
+      "secret-location": "Обращение к месту, где хранятся секреты: {{location}}"
     },
     "toolDescriptions": {
       "write": "Запись файлов в систему",

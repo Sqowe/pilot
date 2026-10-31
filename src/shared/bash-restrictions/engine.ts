@@ -139,7 +139,7 @@ function _wordAsShellReadsIt(word: ScannedWord): string {
  * `git  push` cannot differ from what they run as. Checking both means this can
  * only add a prompt, never remove one.
  */
-function _subCommandAsShellReadsIt(sub: ScannedSubCommand): string {
+export function subCommandAsShellReadsIt(sub: ScannedSubCommand): string {
   const targets = sub.redirects.flatMap((redirect) => (redirect.target ? [redirect.target] : []));
   return [...sub.words, ...targets].map(_wordAsShellReadsIt).join(' ');
 }
@@ -270,7 +270,7 @@ export function explainBashPermission(
 
   let firstUntrusted: string | null = null;
   for (const sub of scan.subCommands) {
-    const asRead = _subCommandAsShellReadsIt(sub);
+    const asRead = subCommandAsShellReadsIt(sub);
     const deniedIndex = deniedRes.findIndex(
       (re) => _testDenylistRe(re, sub.text) || _testDenylistRe(re, asRead)
     );

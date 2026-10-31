@@ -42,6 +42,8 @@ export function PermissionDialog({ permission }: PermissionDialogProps) {
         return t('permission.reasons.write-protected', { path: reason.path });
       case 'write-undetermined':
         return t('permission.reasons.write-undetermined', { detail: reason.detail });
+      case 'secret-location':
+        return t('permission.reasons.secret-location', { location: reason.location });
       default:
         return null;
     }

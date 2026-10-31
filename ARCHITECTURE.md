@@ -104,7 +104,7 @@ sqowe-pilot/
 │   │   ├── store/             # Zustand state stores
 │   │   └── styles/            # Tailwind + custom CSS
 │   ├── shared/                 # Types/utils shared across processes
-│   │   ├── bash-restrictions/ # Bash scanner, engine, write-zone check + settings (app + pi ext)
+│   │   ├── bash-restrictions/ # Bash scanner, engine, write-zone and secret-location checks + settings (app + pi ext)
 │   │   └── path-permissions/  # Trusted directories: real-path resolution, write zone (app + pi ext)
 │   └── tests/                  # Vitest unit tests
 ├── pi-extensions/              # Standalone `pi` CLI extensions (NOT in main bundle)

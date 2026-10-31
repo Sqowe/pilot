@@ -10,11 +10,11 @@ people the most confusion in practice.
 
 ## Quick summary
 
-| You see                                                          | What's happening                                                                                                                                                                                                 |
-| ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Command ran without a prompt (green check)                       | Every sub-command matched a **Trusted** pattern.                                                                                                                                                                 |
-| "Permission Required" dialog appeared                            | At least one sub-command was not trusted, or a denylist match fired, or the command used shell syntax we can't safely parse, or it visibly writes outside your trusted directories. The dialog names the reason. |
-| You configured the lists but the dialog still appears constantly | Most common cause: a pipeline like `cat foo \| jq .bar \| head` where the tail filters (`jq`, `head`) are not in your trust list. See [Pipelines and chained commands](#pipelines-and-chained-commands).         |
+| You see                                                          | What's happening                                                                                                                                                                                                                                             |
+| ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Command ran without a prompt (green check)                       | Every sub-command matched a **Trusted** pattern.                                                                                                                                                                                                             |
+| "Permission Required" dialog appeared                            | At least one sub-command was not trusted, or a denylist match fired, or the command used shell syntax we can't safely parse, or it visibly writes outside your trusted directories, or it names a place where secrets are kept. The dialog names the reason. |
+| You configured the lists but the dialog still appears constantly | Most common cause: a pipeline like `cat foo \| jq .bar \| head` where the tail filters (`jq`, `head`) are not in your trust list. See [Pipelines and chained commands](#pipelines-and-chained-commands).                                                     |
 
 ---
 
@@ -89,7 +89,8 @@ For each bash command the agent requests, the engine runs these checks
 in order. The first check that produces a decision wins.
 
 1. **Lists opt-in gate.** If both lists are empty, the engine returns
-   "no opinion" and the default rule handles it. Stop.
+   "no opinion". Go to step 6; if nothing objects there, the default rule
+   handles the command.
 2. **Unsupported shell syntax guard.** If the command contains any
    construct that the scanner can't safely read, the engine
    returns "ask". This fails closed: unknown shape → manual approval.
@@ -104,15 +105,19 @@ in order. The first check that produces a decision wins.
 5. **Trust check** on each sub-command. Prefix match with `*` as
    wildcard, case-insensitive. If every sub matches some trusted
    pattern and none matched the denylist → "allow". Otherwise → "ask".
-6. **Trusted directories** (only when that list is non-empty, and only if
+6. **Places where secrets are kept** (only if the steps above did not already
+   ask). If the command names one → "ask". This step can only add a prompt, and
+   it runs whatever the lists say. See
+   [Places where secrets are kept](#places-where-secrets-are-kept).
+7. **Trusted directories** (only when that list is non-empty, and only if
    the steps above did not already ask). If the command visibly writes
    outside the listed directories → "ask". This step can only add a
    prompt; it never turns an "ask" into "allow". It also runs when both
    lists are empty. See [Trusted directories](#trusted-directories).
 
 Steps 2–5 read the command through one scanner
-(`src/shared/bash-restrictions/scan.ts`), and step 6 reads the same result —
-so the guard, the splitter and the write check cannot disagree about what a
+(`src/shared/bash-restrictions/scan.ts`), and steps 6–7 read the same result —
+so the guard, the splitter and the later checks cannot disagree about what a
 command says.
 
 If the agent session had an earlier "Allow always" click for the bash
@@ -582,10 +587,56 @@ This is a check of visible writes, **not a sandbox**:
 - path arguments of `cp`, `mv`, `rm`, `mkdir`, `touch`, `ln`, `curl -o`, …;
 - a link created and written through in the same command
   (`ln -s /etc x && echo a > x/hosts`);
-- reads — `cat ~/.ssh/id_rsa` is not a write.
+- reads — `cat ~/.ssh/id_rsa` is not a write. (It asks for another reason: see
+  [Places where secrets are kept](#places-where-secrets-are-kept).)
 
 Keep using the denylist for those. Only isolation by the operating system
 closes them completely.
+
+---
+
+## Places where secrets are kept
+
+These always ask, whatever your lists say and even after "Allow always":
+
+- `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.kube`, `~/.netrc`, `~/.npmrc`, `~/.pypirc`,
+  `~/.config/gcloud`, `~/.config/gh`, `~/.docker/config.json`, `~/Library/Keychains`;
+- `.env` files anywhere: `.env`, `.env.local`, `.env.production`. Templates are not
+  secrets, so `.env.example`, `.env.sample` and `.env.template` do not ask.
+
+Reading is otherwise free: the `read` tool runs without a prompt, and so does
+`cat` when `*` is on the trust list. A web page that misleads the agent could have
+it read a private key and send it out with `firecrawl search "…"`, with neither
+step asking.
+
+The list is in the code, not in Settings. It reaches installations that keep their
+own lists, and the agent cannot loosen it by editing a configuration file.
+
+| Tool                                                  | What is checked                                                                                     | Asks                                                                                                                       |
+| ----------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `read` (also `grep`, `find`, `ls` in standalone `pi`) | The `path` argument: where it is named and where it really leads, so a link does not get around it. | `~/.aws/credentials`, a link to it inside the project, `.env`                                                              |
+| `bash`                                                | The text of the command, as written and as the shell reads it, by the denylist's word rules.        | `cat ~/.aws/credentials`, `cp ~/.aws/credentials /tmp/x`, `cat ~/.a''ws/credentials`, `python3 -c "open('/x/.aws/creds')"` |
+
+Because bash is judged by its text, the same names elsewhere ask as well: a
+project's own `.npmrc`, or `echo ".env" >> .gitignore`. On one developer's month of
+real calls this cost nothing on `read` (0 of 304) and 3 of 2350 bash commands, all
+of them naming `.env`.
+
+A scheduled task set to run automatically is blocked at these places rather than
+asked, like any other command that needs approval.
+
+### What it does not see
+
+This is a check of what is named, **not a sandbox**:
+
+- what a program opens on its own (`python3 script.py`);
+- a name built when the command runs (`A=.a; B=ws; cat ~/$A$B/credentials`) or
+  reached through a wildcard (`cat ~/.a?s/credentials`);
+- a search that reaches them from above (`find ~ -name credentials`, `grep -r KEY ~`);
+- secrets kept elsewhere: the environment (`printenv`), or `~/.zshrc`, which is not
+  on the list because the agent reads it for ordinary reasons.
+
+Only isolation by the operating system closes these completely.
 
 ---
 
@@ -651,6 +702,10 @@ One exception, when **trusted directories** are configured: a `write` or
 on `write` does not cover writes outside the list — each one still asks.
 Writes inside the list run without a prompt either way, unless your own rule
 for the tool says `deny`.
+
+Another exception: [places where secrets are kept](#places-where-secrets-are-kept)
+are decided before the session memory too, for `read` and for bash. "Allow always"
+does not cover them; your own rule for `read` can still say `deny`.
 
 ---
 
@@ -808,6 +863,9 @@ command. And an entry with no `*` matches the start of a command, so `ls` also l
   mapped to a real Windows path and asks; drive forms (`/c/…`, `C:/…`) work.
 - Trusted directories check visible writes only — see
   [What it does not see](#what-it-does-not-see).
+- Reading is not checked in general: outside the
+  [places where secrets are kept](#places-where-secrets-are-kept), the agent reads
+  any file your account can read without a prompt.
 
 ---
 
@@ -819,7 +877,10 @@ coding CLI. It gates the agent's `bash` tool through the identical
 `decideBashPermission` engine and settings schema (shared from
 `src/shared/bash-restrictions/`), so trust/denylist/timeout behaviour matches
 the app exactly. With `trustedDirectories` set it also checks the `write` and
-`edit` tools — which in `pi` otherwise run with no prompt at all.
+`edit` tools — which in `pi` otherwise run with no prompt at all. Once anything
+is configured, [places where secrets are kept](#places-where-secrets-are-kept) ask
+too, including for `read`, `grep`, `find` and `ls`; with nothing configured the
+extension stays out of the way.
 Configuration is a JSON file (`~/.pi/agent/bash-restrictions.json`
 globally and/or `.pi/bash-restrictions.json` per project) instead of the
 Settings UI.
@@ -842,6 +903,8 @@ for install, config format, and the interactive/headless behaviour table.
 - Trusted directories — paths, zone, `write` / `edit`:
   `src/shared/path-permissions/` (`buildWriteZone`, `decideWriteToolZone`,
   `resolveToolPath`, `realpathExistingPortion`, `isPathWithinRoot`)
+- Places where secrets are kept: `src/shared/bash-restrictions/secret-locations.ts`
+  (`SECRET_LOCATIONS`, `checkBashSecretLocations`, `checkReadToolSecretLocation`)
 - Settings schema & normalizers: `src/shared/bash-restrictions/settings.ts`
   (`sanitizeBashCommandList`, `sanitizeTrustedDirectories`,
   `normalizePermissionTimeout`, `sanitizeBashRestrictionsSettings`)
@@ -873,5 +936,7 @@ for install, config format, and the interactive/headless behaviour table.
   `tests/path-permissions-zone.test.ts`,
   `tests/path-permissions-pi-parity.test.ts`,
   `tests/pi-bash-extension-write-zone.test.ts`,
+  `tests/secret-locations.test.ts`,
+  `tests/pi-bash-extension-secret-locations.test.ts`,
   `tests/trusted-directories-app-decide.test.ts`
 - Design: `docs/design/trusted-directories.md`

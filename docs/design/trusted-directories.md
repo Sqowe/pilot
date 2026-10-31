@@ -542,7 +542,9 @@ dialog — was settled during Phase 6: it does (§15).
 ## 14. Non-goals
 
 - Operating-system enforcement (a real sandbox).
-- Checking reads, in bash or in file tools.
+- Checking reads in general, in bash or in file tools. Added later, separately: places
+  where secrets are kept always ask — see that section of
+  [BASH_COMMAND_RESTRICTIONS.md](../../BASH_COMMAND_RESTRICTIONS.md).
 - Checking path operands of `cp`, `mv`, `rm` and similar.
 - Reading, writing or mirroring pi's `trust.json`; any part of the
   [native-project-trust-alignment.md](native-project-trust-alignment.md) epic.

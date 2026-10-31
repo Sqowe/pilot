@@ -13,8 +13,10 @@ anything else asks (interactively) or is blocked (headless).
   modules the Electron app uses (`src/shared/bash-restrictions/`). Behaviour
   stays in lock-step across both hosts.
 - **Agent tools only.** The LLM-invoked `bash` tool is gated — and, once
-  `trustedDirectories` is set, the `write` and `edit` tools too. Your own
-  `!` / `!!` (`user_bash`) commands are never intercepted.
+  `trustedDirectories` is set, the `write` and `edit` tools too. Once anything
+  is configured, places where secrets are kept also ask for `read`, `grep`,
+  `find` and `ls`. Your own `!` / `!!` (`user_bash`) commands are never
+  intercepted.
 - **Fail-closed.** No UI, a dialog error, a timeout, or any internal error all
   resolve to **block**, never to a silent allow.
 
@@ -238,7 +240,7 @@ is not seen is in
 
 `*` is the only wildcard in a `trusted` pattern, and a bare `"*"` compiles to
 `^.*` — it matches **every** command. So `"trusted": ["*"]` opts the gate in and
-**auto-allows all bash** without a prompt. Two things still force a prompt even
+**auto-allows all bash** without a prompt. These still force a prompt even
 then:
 
 - **Denylist hits.** The `denied` list (global ∪ project) is checked first, so a
@@ -248,6 +250,9 @@ then:
   fail closed to **ask**. (A line break is not on this list: it separates
   commands like `;`, and a here-document is read as data for its command.)
 - **Writes outside `trustedDirectories`**, when that list is set.
+- **Places where secrets are kept** (`~/.ssh`, `~/.aws`, `.env` files and others),
+  named in the command. The list is fixed: see "Places where secrets are kept" in
+  `BASH_COMMAND_RESTRICTIONS.md`.
 
 In a **project** file, `["*"]` obeys the **Project trust** rule above: an
 untrusted project's `["*"]` is ignored (only the global config applies), so a
@@ -270,7 +275,8 @@ or `denied` entry.
 
 `trustedDirectories` has its own switch: empty or absent = off. When it is set
 and the two lists are empty, bash commands still run unasked — except those
-that visibly write outside the listed directories.
+that visibly write outside the listed directories or name a place where secrets
+are kept.
 
 ---
 
@@ -281,6 +287,7 @@ that visibly write outside the listed directories.
 | All sub-commands trusted, no denylist hit, no outside write    | **allow** — runs without a prompt             |
 | Denylist hit / not trusted / unknown syntax                    | **ask** (interactive) or **block** (headless) |
 | Visible write outside `trustedDirectories` (bash, write, edit) | **ask** (interactive) or **block** (headless) |
+| A place where secrets are kept (bash, read, grep, find, ls)    | **ask** (interactive) or **block** (headless) |
 | Nothing configured                                             | defer to `pi` (no opinion)                    |
 
 Interactive `ask` shows a `select` dialog mirroring the app's permission dialog.

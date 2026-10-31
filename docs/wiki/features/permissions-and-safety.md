@@ -7,8 +7,10 @@
 The agent is powerful, so sensitive actions don't happen silently. Before the agent runs a
 shell command, writes or edits a file, or takes a potentially destructive step, an
 **approval dialog** appears describing exactly what it wants to do. You decide each time, and
-you can shape which actions need asking at all. On top of that, all file work is confined to
-your [workspace](workspaces.md), and optional VM isolation adds another layer.
+you can shape which actions need asking at all. Writing outside your
+[workspace](workspaces.md) asks first. Reading does not, except from
+[places where secrets are kept](bash-restrictions.md), such as `~/.ssh` and `.env` files, which
+always ask. Optional VM isolation adds another layer.
 
 This is always on — reach for the settings here when you want to reduce prompts, get
 notified, or harden isolation.

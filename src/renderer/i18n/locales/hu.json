@@ -1449,7 +1449,8 @@
       "empty": "Nincs mit futtatni.",
       "write-outside": "A megbízható könyvtárakon kívülre ír: {{path}}",
       "write-protected": "Engedélybeállítási fájlba ír: {{path}}",
-      "write-undetermined": "Nem állapítható meg, hová ír: {{detail}}"
+      "write-undetermined": "Nem állapítható meg, hová ír: {{detail}}",
+      "secret-location": "Olyan helyhez fér hozzá, ahol titkos adatokat tárolnak: {{location}}"
     },
     "toolDescriptions": {
       "write": "Fájlok írása a rendszerre",

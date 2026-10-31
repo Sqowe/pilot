@@ -1449,7 +1449,8 @@
       "empty": "There is nothing to run.",
       "write-outside": "It writes outside the trusted directories: {{path}}",
       "write-protected": "It writes to a permission settings file: {{path}}",
-      "write-undetermined": "Where it writes cannot be determined: {{detail}}"
+      "write-undetermined": "Where it writes cannot be determined: {{detail}}",
+      "secret-location": "It touches a place where secrets are kept: {{location}}"
     },
     "toolDescriptions": {
       "write": "Write to files on your system",

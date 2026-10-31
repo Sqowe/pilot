@@ -1387,7 +1387,8 @@
       "empty": "没有可执行的内容。",
       "write-outside": "写入位置在信任目录之外：{{path}}",
       "write-protected": "写入的是权限设置文件：{{path}}",
-      "write-undetermined": "无法确定写入位置：{{detail}}"
+      "write-undetermined": "无法确定写入位置：{{detail}}",
+      "secret-location": "涉及存放机密信息的位置：{{location}}"
     },
     "toolDescriptions": {
       "write": "写入系统文件",

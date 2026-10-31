@@ -462,11 +462,11 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   session delete.
 - **The bash engine is one source of truth**, shared by the app and the `pi` CLI
   extension: `src/shared/bash-restrictions/` (`scan.ts`, `engine.ts`,
-  `write-zone.ts`, `settings.ts`).
+  `write-zone.ts`, `secret-locations.ts`, `settings.ts`).
   Edit it once, never fork a copy into a host. `permission-rules-store.ts` imports
   from it — do not reimplement matching logic locally. Its `index.ts` stays free of
-  file-system imports; `write-zone.ts` (which resolves real paths) is imported by its
-  own path, never re-exported from the barrel. Semantics are documented in
+  file-system imports; `write-zone.ts` and `secret-locations.ts` (which resolve real
+  paths) are imported by their own paths, never re-exported from the barrel. Semantics are documented in
   `BASH_COMMAND_RESTRICTIONS.md`. The extension must never enter the Electron main
   bundle.
 - **Command text is read in exactly one place:** `scanBashCommand` in `scan.ts`.

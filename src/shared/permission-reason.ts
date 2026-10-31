@@ -9,6 +9,7 @@
  * into value imports — `path-permissions` touches the file system.
  */
 import type { BashAskReason } from './bash-restrictions/engine';
+import type { SecretLocationReason } from './bash-restrictions/secret-locations';
 import type { WriteZoneReason } from './path-permissions/tool-decision';
 
 /**
@@ -19,5 +20,6 @@ import type { WriteZoneReason } from './path-permissions/tool-decision';
  * - `write-outside`       — a write lands outside the trusted directories
  * - `write-protected`     — a write targets a permission settings file
  * - `write-undetermined`  — where a write lands cannot be determined
+ * - `secret-location`     — a call touches a place where secrets are kept
  */
-export type PermissionAskReason = BashAskReason | WriteZoneReason;
+export type PermissionAskReason = BashAskReason | WriteZoneReason | SecretLocationReason;
