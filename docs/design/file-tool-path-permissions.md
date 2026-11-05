@@ -196,12 +196,12 @@ export function sanitizePathPermissionsSettings(raw: unknown): PathPermissionsSe
 
 ### Per-tool extraction (`extractToolPaths`)
 
-| Tool                    | Path(s) classified                                                                                                                                                                                                            |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `read`, `write`, `edit` | `input.path` (required)                                                                                                                                                                                                       |
-| `ls`                    | `input.path ?? cwd` (omitted → cwd → inside → allow)                                                                                                                                                                          |
-| `grep`, `find`          | `input.path ?? cwd`, **plus** the static root of any absolute pattern. Verified: **both** `find` and `grep` expose **both** `pattern` and `glob` fields, so check both on both tools (not just `find.pattern` / `grep.glob`). |
-| `glob` (app)            | the static root of `input.pattern` (and `input.path`/`input.cwd` if present) — **verify exact field names in [tool-executor.ts:703](../../src/main/tools/tool-executor.ts) during Phase 2**                                   |
+| Tool                    | Path(s) classified                                                                                                                                                                                                                                                                                                                                                                                   |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `read`, `write`, `edit` | `input.path` (required)                                                                                                                                                                                                                                                                                                                                                                              |
+| `ls`                    | `input.path ?? cwd` (omitted → cwd → inside → allow)                                                                                                                                                                                                                                                                                                                                                 |
+| `grep`, `find`          | `input.path ?? cwd`, **plus** the static root of any absolute pattern. Verified: **both** `find` and `grep` expose **both** `pattern` and `glob` fields, so check both on both tools (not just `find.pattern` / `grep.glob`).                                                                                                                                                                        |
+| `glob`                  | **No such tool.** pi 1.4.0's `createCodingTools` returns `read`, `bash`, `edit`, `write` only (`pi-coding-agent/dist/core/tools/index.js`); the search tools are `grep`/`find`/`ls` in `createAllTools`, covered by the row above. The app's own `glob` implementation lived in the deleted `src/main/tools/tool-executor.ts` (dead code, never imported) — so there is no `glob` input to classify. |
 
 **Absolute-pattern hardening:** a search rooted at cwd can still escape via an absolute glob
 (`find pattern="/etc/**"`). `extractToolPaths` therefore also yields the literal prefix of any
@@ -460,6 +460,9 @@ export async function presentAsk(toolName, summary, ctx, settings) {
 
 None blocking. Two confirmations deferred to implementation:
 
-1. App `glob` tool input field names (Phase 2 — read [tool-executor.ts:703](../../src/main/tools/tool-executor.ts)).
+1. ~~App `glob` tool input field names.~~ Resolved 2026-11-04: there is no `glob` tool —
+   pi 1.4.0's `createCodingTools` ships `read`, `bash`, `edit`, `write`; the search tools
+   are `grep`/`find`/`ls`, already covered by the table in §"Per-tool extraction". The
+   earlier pointer to `tool-executor.ts` was to dead code (deleted 2026-11-04).
 2. Whether to keep `path-permissions.json` separate from `bash-restrictions.json` or unify into a
    single `pi` permissions config (default: separate; trivially unifiable later).

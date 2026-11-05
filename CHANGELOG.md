@@ -7,6 +7,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **The permission rules now live in the app's own configuration instead of being
+  re-sent by the interface on every start.** They were already the main
+  process's decision point, but the list itself lived in the interface's memory
+  and travelled over the bridge at start-up — so the window between launch and
+  the first request could enforce a different list than the one configured.
+  The rules are now stored with the rest of the configuration, read from there
+  at start-up, and written through one channel that answers with the list it
+  actually applied. A request that holds no usable rule is refused and the
+  previous rules stay in force — the interface is then told what is in force,
+  so it can never show a rule that is not being enforced.
+- **A configuration saved from the settings no longer carries the permission
+  rules.** They have a single write path, which also updates the running
+  process; a generic save would have stored a list the running process was
+  not enforcing.
+
+### Fixed
+
+- **Images a tool returned now reach the exported chat.** A tool that produced
+  a screenshot or a picture had it shown in the conversation, but the Markdown,
+  Word and PDF export left it out — the export held its own copy of the
+  message format, which did not mention images. Both now render them, as
+  inline images or as a placeholder, following the same choice as for attached
+  images.
+
+- **The exported chat no longer embeds an image it should not.** An image is
+  embedded only when its type is a known picture format, its bytes match that
+  type and it is small enough; everything else becomes a placeholder. Before,
+  the Markdown export embedded whatever it was given, including a picture
+  mislabelled as one, and a stored message with a broken image could abort the
+  whole export.
+
+### Upgrade notes
+
+- **A legacy Ollama configuration is no longer copied onto the Ollama provider
+  automatically.** Before, a configuration that still pointed a custom OpenAI
+  endpoint at a local Ollama server (`localhost:11434`) also got a ready-made
+  Ollama entry in the provider list. That entry is gone; the active custom
+  endpoint is untouched and keeps working. Anyone who wants to switch to the
+  Ollama provider fills in the address once.
+
 ## [1.6.0] - 2026-10-31
 
 ### Added

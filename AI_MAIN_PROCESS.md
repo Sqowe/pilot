@@ -432,18 +432,47 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   new defaults to existing installs changes behaviour mid-upgrade.
 - Config that affects a live agent session must be reflected in the pi runtime
   signature (§1) or a cached session keeps stale state.
-- The renderer owns settings UI state. Main-process caches
-  (`permission-rules-store.ts`) are hydrated from the renderer via the
+- The renderer owns settings UI state. Most main-process caches
+  (`permission-rules-store.ts`) are still hydrated from the renderer via the
   `settings.update` event at bootstrap; defaults apply before first hydration.
+  **The exception is the permission rules** (and the bash lists and the trusted
+  directories): those live in the main process's config store, so the main
+  process hydrates them from its own persisted config at startup and the
+  renderer reads them back from the config snapshot. A renderer bootstrap must
+  never push defaults over a configured value.
 
 ---
 
 ## 7. Permission System
 
-- `permission-rules-store.ts` caches `PermissionRule[]` from the renderer and is
-  the main-process decision point. **Renderer-originated settings are untrusted at
-  this boundary** — `sanitizeRules()` validates and coerces everything, with
-  unknown actions falling back to `'ask'` so the worst case is an extra prompt.
+- `permission-rules-store.ts` caches `PermissionRule[]` and is the main-process
+  decision point. The rules themselves live in the main process's config store
+  (`AppConfig.permissionRules`); the renderer reads them back from the config
+  snapshot and asks for changes through one channel.
+  **Renderer-originated settings are untrusted at this boundary** —
+  `sanitizePermissionRules()` (`src/shared/permission-rules.ts`) validates and
+  coerces everything, with unknown actions falling back to `'ask'` so the worst
+  case is an extra prompt. A payload that sanitizes to nothing is **rejected**:
+  it must not wipe the configured rules, and an empty list would hand the
+  shipped defaults back (they allow `read`). The rule type, the shipped
+  defaults and the sanitizer live in `src/shared/permission-rules.ts`, shared
+  with the renderer — one list, not two.
+- **The rules have exactly one write path**: `config.setPermissionRules` →
+  `applyPermissionRules()` (`src/main/config/permission-rules-service.ts`).
+  It validates, persists, then updates the in-memory gate — the store is
+  written **first**, so a store failure cannot leave the gate enforcing rules
+  the store does not hold. It answers with the list in force — on a rejected
+  payload, the previous one — so the renderer reconciles instead of showing
+  rules the main process is not enforcing. The renderer writes the rules
+  **serially** (one in flight at a time): the main process applies them in
+  arrival order, so overlapping writes could leave the interface showing a
+  list the process is not enforcing. A generic config write
+  (`config.save` → `ConfigStore.update`) **ignores** the field: it does not
+  update the in-memory gate, so persisting there would leave the store and the
+  running process disagreeing until the next start. The rules are not part of
+  the `settings.update` bootstrap; a `settings.update` that carries them is
+  ignored with a warning. Do not add a second path: two writers are how the
+  renderer and the gate drift apart.
 - `decidePermission(sessionId, toolName, input)` → `'allow' | 'deny' | 'ask'`.
   Matching order: bash lists (authoritative when non-empty) → trusted directories
   (bash visible writes; `write` / `edit` paths) → session-scoped "always allow"
@@ -588,13 +617,14 @@ runner rebuilds a `<conversation_history>` preamble from DB messages.
 Shared between main, renderer, and (for some of it) the `pi` CLI extension. The
 organizing rule is **which host can load it**:
 
-| Module                                                                                                                                                                                                   | Constraint                                                                                              |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `provider-catalog.ts`, `provider-ids.ts`, `thinking-levels.ts`, `ipc-types.ts`, `mcp-tool-classification.ts`, `local-embedding-types.ts`, `workspace-*.ts`, `session-title.ts`, `skill-*.ts`, `network/` | Renderer-safe: **no pi-ai / electron imports**, pure types and helpers.                                 |
-| `bash-restrictions/`                                                                                                                                                                                     | Also consumed by the `pi` extension — must stay Node-standalone, no electron, no app config.            |
-| `path-permissions/`                                                                                                                                                                                      | Same as `bash-restrictions/`, and **not renderer-safe**: it uses `node:fs`. Main + `pi` extension only. |
-| `permission-reason.ts`                                                                                                                                                                                   | Renderer-safe by construction: type-only imports. Keep them `import type`.                              |
-| `api-model-presets.ts`, `api-provider-guidance.ts`, `ollama-base-url.ts`                                                                                                                                 | Main + renderer, but no electron runtime access.                                                        |
+| Module                                                                                                                                                                                                   | Constraint                                                                                                                                                                                                                               |
+| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider-catalog.ts`, `provider-ids.ts`, `thinking-levels.ts`, `ipc-types.ts`, `mcp-tool-classification.ts`, `local-embedding-types.ts`, `workspace-*.ts`, `session-title.ts`, `skill-*.ts`, `network/` | Renderer-safe: **no pi-ai / electron imports**, pure types and helpers.                                                                                                                                                                  |
+| `chat-content-types.ts`, `permission-rules.ts`                                                                                                                                                           | Renderer-safe by construction: type-only imports plus pure helpers. The chat message/content types and the permission rules live here so the main process (the chat exporters, the permission gate) and the renderer cannot drift apart. |
+| `bash-restrictions/`                                                                                                                                                                                     | Also consumed by the `pi` extension — must stay Node-standalone, no electron, no app config.                                                                                                                                             |
+| `path-permissions/`                                                                                                                                                                                      | Same as `bash-restrictions/`, and **not renderer-safe**: it uses `node:fs`. Main + `pi` extension only.                                                                                                                                  |
+| `permission-reason.ts`                                                                                                                                                                                   | Renderer-safe by construction: type-only imports. Keep them `import type`.                                                                                                                                                               |
+| `api-model-presets.ts`, `api-provider-guidance.ts`, `ollama-base-url.ts`                                                                                                                                 | Main + renderer, but no electron runtime access.                                                                                                                                                                                         |
 
 - **Never import pi-ai or electron from `src/shared/`.** That is exactly why
   `thinking-levels.ts` reimplements pi's clamp instead of calling it, and why the

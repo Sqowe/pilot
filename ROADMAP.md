@@ -26,7 +26,7 @@
 
 **Agent Engine & Tools**
 
-- Pi SDK 0.80.2 engine (`@earendil-works/pi-coding-agent`)
+- Pi SDK 1.4.0 engine (`@earendil-works/pi-coding-agent`)
 - MCP connectors: custom servers (stdio / SSE / Streamable HTTP), enable/disable,
   "Save to Workspace" profiles, per-server tool permission policies, LLM-generated
   server descriptions, orphan detection & cleanup
@@ -59,7 +59,8 @@
 **UX**
 
 - Chat timestamps + date separators (with sticky separator)
-- Markdown chat export (full + selective message export)
+- Chat export — Markdown (full + selective), DOCX and PDF (one save dialog, three
+  format filters)
 - Context usage bar, prompt-cache/source badges
 
 **Scheduling**
@@ -75,13 +76,15 @@
 
 ## 🚧 In Progress
 
-- **Chat Export — Multi-format (DOCX + PDF)** — [`docs/design/archive/chat-export-multiformat.md`](docs/design/archive/chat-export-multiformat.md).
-  One shared HTML serializer feeding DOCX (`@turbodocx/html-to-docx`) and PDF
-  (`webContents.printToPDF`); format chosen via native save-dialog filter. Design
-  complete; implementation pending.
 - **Memory: Contradiction Annotation at Retrieval** — [`docs/design/memory-fact-staleness-problem.md`](docs/design/memory-fact-staleness-problem.md) §6.2
   (= TECHNICAL_DEBTS #19). Cross-reference retrieved chunks against core memory and
   annotate stale values with warnings.
+- **Permission gate — phase 1** — the gate moves to pi's public `tool_call` event
+  ([`docs/design/permission-gate-tool-call-event.md`](docs/design/permission-gate-tool-call-event.md));
+  phase 0 and phase 1a shipped, phase 1 deferred until codemode or an own tool that
+  calls other tools is wanted (= TECHNICAL_DEBTS #13).
+- **Project skills as a source** — `<workspace>/.skills/` and `<workspace>/skills/` are
+  scanned but never delivered to a session (= TECHNICAL_DEBTS #28).
 
 ---
 
@@ -89,24 +92,27 @@
 
 ### Near-term — security, correctness & quick wins
 
-**Security & correctness (TECHNICAL_DEBTS P1)**
+**Security & correctness**
 
-- **Credential delivery via secure channel** (#3) — replace prompt injection with a
-  secure MCP tool / IPC channel for secrets the agent needs.
-- **Simplify `beforeToolCall` hook** (#13) — superseded by Item P below: the gate moves to
-  pi's public `tool_call` event and the `beforeToolCall` shape detection goes away.
+- **Permission gate — phase 1** (#13) — the gate moves to pi's public `tool_call` event
+  and the `beforeToolCall` shape detection goes away; see Item P below.
+- **Credential delivery via secure channel** (#3) — speculative for now: no credential
+  reaches the prompt today, and the LLM key already travels through pi's `AuthStorage`.
+  Keep the TODO as a marker; build the channel when a use case appears.
 
-**Pi SDK 1.3.0 uplift & adoption** — [`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/pi-sdk-130-uplift-and-adoption-plan.md)
+**Pi SDK 1.4.0** — [`docs/design/pi-sdk-140-uplift-and-adoption-plan.md`](docs/design/pi-sdk-140-uplift-and-adoption-plan.md)
 
-The 0.87.1 → 1.3.0 uplift is in the working tree (2026-10-20; typecheck clean, 3976 tests
-green). Tool durations, per-reply response time and MCP error results shipped with it. The
-0.85 plan is archived; its open items carry forward under the same letters.
+The 1.3.0 → 1.4.0 uplift shipped as app 1.4.0 (source-free: no pi SDK call in
+this app had to change — it brought catalog content only). The 1.3.0 uplift and
+its open items are tracked in
+[`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/pi-sdk-130-uplift-and-adoption-plan.md).
 
 - **Item P — first:** ~~lock down what pi's resource loader loads from the workspace~~
   (phase 0, done 2026-10-20 — `.pi/extensions` from the workspace no longer run; 2026-10-21 —
-  pi no longer adds skills on its own, so disabling a skill for a session works); next, move
-  the permission gate to pi's public `tool_call` event so calls made by other tools are
-  gated too —
+  pi no longer adds skills on its own, so disabling a skill for a session works); phase 1a
+  done 2026-10-21 (the gate body moved into `src/main/claude/permission-gate.ts` with unit
+  tests for every branch); next, move the permission gate to pi's public `tool_call` event so
+  calls made by other tools are gated too —
   [`docs/design/permission-gate-tool-call-event.md`](docs/design/permission-gate-tool-call-event.md).
 - **Items A, B, S, F, G** as before: session usage totals, compaction failure narration,
   the bash session-variable policy, edit-diff rendering, the stuck indicator during a
@@ -142,21 +148,26 @@ green). Tool durations, per-reply response time and MCP error results shipped wi
 
 **Functional gaps (TECHNICAL_DEBTS P2)**
 
-- **Skills MCP server lifecycle** (#4) — actually spawn + gracefully shut down
-  skill-bundled MCP servers (currently silently no-op).
+- **Skills MCP server lifecycle** (#4) — the branch is currently unreachable: no
+  caller spawns a skill's MCP server, and only a legacy `.json` config could
+  produce an MCP-type skill. Either delete the branch or design the feature
+  (how does a skill declare an MCP server?).
 - **Feishu webhook encryption** (#7) — AES-256-CBC decryption for enterprise
   deployments.
 - **Plugin skills through conflict-resolution pipeline** (#24) — inject
   `PluginRuntimeService` into `SkillsManager` so plugin skills pass through conflict
   detection/resolution like builtin/user skills.
-- **Shared types dedup** (#2) — move main↔renderer message/content types to `src/shared/`.
+- **Project skills as a source** (#28) — deliver `<workspace>/.skills/` and
+  `<workspace>/skills/` to sessions, or remove the scaffolding that promises it.
 
 **Code health & performance**
 
 - **App slimming** — reduce installer (~156 MB → ~80 MB): on-demand Python/Node download,
   lazy-load Feishu SDK, strip unused files.
-- **Code cleanup** — split god files (`index.ts`, `gui-operate-server.ts`), lazy imports,
-  remove dead `ToolExecutor`/`SandboxToolExecutor` (#1) and deprecated sandbox methods (#15).
+- **Code cleanup** — split god files (`index.ts` is 5,487 lines with 157 IPC
+  handlers, `gui-operate-server.ts`), lazy imports. The dead
+  `ToolExecutor`/`SandboxToolExecutor` (#1) and the deprecated sandbox methods
+  (#15) are gone as of 2026-11-04.
 
 **UX**
 
@@ -190,13 +201,16 @@ green). Tool durations, per-reply response time and MCP error results shipped wi
 
 Low-risk / demand-driven items from [TECHNICAL_DEBTS.md](./TECHNICAL_DEBTS.md),
 addressed opportunistically: workspace trust system (#5), remote channels beyond
-Feishu/Slack (#6), Windows tray icon (#10), permission persistence (#11), legacy
-encryption-key rotation (#12), legacy Ollama config (#14), scheduler bounded replay
-(#8), permission UI desync (#9), memory Lens polish (#20), memory architectural
-limits (#23).
+Feishu/Slack (#6), Windows tray icon (#10), legacy encryption-key rotation (#12),
+scheduler bounded replay (#8), permission UI desync (#9), memory Lens polish (#20),
+memory architectural limits (#23).
+
+Closed on 2026-11-04: dead `ToolExecutor`/`SandboxToolExecutor` (#1), shared
+types dedup (#2), permission-rule persistence (#11), legacy Ollama config (#14),
+deprecated sandbox methods (#15).
 
 ---
 
-_Last updated: 2026-06-27_
+_Last updated: 2026-11-04_
 _Want to contribute? Check the [Contributing Guide](CONTRIBUTING.md) and issues
 labeled `good first issue`._

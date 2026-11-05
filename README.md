@@ -569,8 +569,8 @@ sqowe-pilot/
 │   │   │   └── scheduled-task-manager.ts
 │   │   ├── skills/              # Skill Loader & Manager
 │   │   │   └── skills-manager.ts
-│   │   └── tools/               # Tool execution
-│   │       └── tool-executor.ts # Tool call handling
+│   │   └── tools/               # Path containment helpers
+│   │       └── path-containment.ts
 │   ├── preload/                 # Electron preload scripts
 │   │   └── index.ts             # Context bridge setup
 │   └── renderer/                # Frontend UI (React + Tailwind)
