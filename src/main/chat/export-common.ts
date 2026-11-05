@@ -4,81 +4,39 @@
  * Extracted from export-markdown.ts so all serializers (markdown, HTML→DOCX,
  * HTML→PDF) share identical types and message-inclusion logic.
  *
- * NOTE: Content block interfaces are duplicated here from src/renderer/types/index.ts
- * to avoid cross-process import issues (main cannot import from renderer).
- * If the renderer types change, these must be updated to match.
- * TODO: Move shared message/content types to src/shared/ for single-source-of-truth.
+ * The message/content types are NOT declared here: they live in
+ * `src/shared/chat-content-types.ts`, shared with the renderer, so the two
+ * copies cannot drift apart (they did — see that file's header).
  */
 
 // ---------------------------------------------------------------------------
-// Content block types (mirrored from renderer)
+// Shared content/message types (single source of truth)
 // ---------------------------------------------------------------------------
 
-export interface TextContent {
-  type: 'text';
-  text: string;
-}
+export type {
+  ContentBlock,
+  FileAttachmentContent,
+  ImageContent,
+  MessageRole,
+  TextContent,
+  ThinkingContent,
+  ToolResultContent,
+  ToolResultImage,
+  ToolUseContent,
+} from '../../shared/chat-content-types';
 
-export interface ThinkingContent {
-  type: 'thinking';
-  thinking: string;
-}
+import type {
+  ChatMessage,
+  ChatSessionSummary,
+  ContentBlock,
+  TextContent,
+} from '../../shared/chat-content-types';
 
-export interface ToolUseContent {
-  type: 'tool_use';
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-}
+/** A chat message as the exporters see it. */
+export type Message = ChatMessage;
 
-export interface ToolResultContent {
-  type: 'tool_result';
-  toolUseId: string;
-  content: string;
-  isError?: boolean;
-}
-
-export interface ImageContent {
-  type: 'image';
-  source: {
-    type: 'base64';
-    media_type: string;
-    data: string;
-  };
-}
-
-export interface FileAttachmentContent {
-  type: 'file_attachment';
-  filename: string;
-  relativePath: string;
-  size: number;
-  mimeType?: string;
-}
-
-export type ContentBlock =
-  | TextContent
-  | ThinkingContent
-  | ToolUseContent
-  | ToolResultContent
-  | ImageContent
-  | FileAttachmentContent;
-
-export interface Message {
-  id: string;
-  sessionId: string;
-  role: 'user' | 'assistant' | 'system';
-  content: ContentBlock[];
-  timestamp: number;
-  tokenUsage?: { input: number; output: number };
-  executionTimeMs?: number;
-}
-
-export interface Session {
-  id: string;
-  title: string;
-  model?: string;
-  createdAt: number;
-}
+/** A session as the exporters see it (the renderer's session has more fields). */
+export type Session = ChatSessionSummary;
 
 // ---------------------------------------------------------------------------
 // Export options

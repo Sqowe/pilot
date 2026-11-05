@@ -1,14 +1,31 @@
 import type { SkillSource } from '../../shared/skill-conflict-types';
-import type { TokenUsage } from '../../shared/token-usage';
 import type { SharedModelThinkingLevel } from '../../shared/thinking-levels';
 import type { PermissionAskReason } from '../../shared/permission-reason';
 import type { PluginGitHubError } from '../../shared/plugin-github-url';
+import type {
+  ChatMessage,
+  ChatSessionSummary,
+  ContentBlock,
+} from '../../shared/chat-content-types';
+import type { PermissionRule } from '../../shared/permission-rules';
 export type { TokenUsage } from '../../shared/token-usage';
+// The chat content types live in shared/ so the main process (the chat
+// exporters) and the renderer cannot drift apart. Re-exported here because
+// `renderer/types` is the import path the rest of the renderer already uses.
+export type {
+  ContentBlock,
+  FileAttachmentContent,
+  ImageContent,
+  MessageRole,
+  TextContent,
+  ThinkingContent,
+  ToolResultContent,
+  ToolResultImage,
+  ToolUseContent,
+} from '../../shared/chat-content-types';
 
 // Session types
-export interface Session {
-  id: string;
-  title: string;
+export interface Session extends ChatSessionSummary {
   claudeSessionId?: string;
   openaiThreadId?: string;
   status: SessionStatus;
@@ -16,9 +33,7 @@ export interface Session {
   mountedPaths: MountedPath[];
   allowedTools: string[];
   memoryEnabled: boolean;
-  model?: string;
   configSetId?: string;
-  createdAt: number;
   updatedAt: number;
 }
 
@@ -30,71 +45,8 @@ export interface MountedPath {
 }
 
 // Message types
-export interface Message {
-  id: string;
-  sessionId: string;
-  role: MessageRole;
-  content: ContentBlock[];
-  timestamp: number;
-  tokenUsage?: TokenUsage;
+export interface Message extends ChatMessage {
   localStatus?: 'queued' | 'cancelled';
-  executionTimeMs?: number;
-}
-
-export type MessageRole = 'user' | 'assistant' | 'system';
-
-export type ContentBlock =
-  | TextContent
-  | ImageContent
-  | FileAttachmentContent
-  | ToolUseContent
-  | ToolResultContent
-  | ThinkingContent;
-
-export interface TextContent {
-  type: 'text';
-  text: string;
-}
-
-export interface ImageContent {
-  type: 'image';
-  source: {
-    type: 'base64';
-    media_type: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp';
-    data: string;
-  };
-}
-
-export interface FileAttachmentContent {
-  type: 'file_attachment';
-  filename: string;
-  relativePath: string; // Path relative to session's .tmp folder
-  size: number;
-  mimeType?: string;
-  inlineDataBase64?: string;
-}
-
-export interface ToolUseContent {
-  type: 'tool_use';
-  id: string;
-  name: string;
-  input: Record<string, unknown>;
-}
-
-export interface ToolResultContent {
-  type: 'tool_result';
-  toolUseId: string;
-  content: string;
-  isError?: boolean;
-  images?: Array<{
-    data: string; // base64 encoded image data
-    mimeType: string; // e.g., 'image/png'
-  }>;
-}
-
-export interface ThinkingContent {
-  type: 'thinking';
-  thinking: string;
 }
 
 // Trace types for visualization
@@ -650,11 +602,10 @@ export interface QuestionItem {
   multiSelect?: boolean;
 }
 
-export interface PermissionRule {
-  tool: string;
-  pattern?: string;
-  action: 'allow' | 'deny' | 'ask';
-}
+// The rule type lives in src/shared/permission-rules.ts, shared with the main
+// process, so the rules the renderer shows are the rules the main process
+// enforces.
+export type { PermissionRule } from '../../shared/permission-rules';
 
 // IPC Event types
 export type ClientEvent =
