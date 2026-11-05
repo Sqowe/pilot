@@ -20,6 +20,7 @@ import {
   type FileAttachmentContent,
   formatSize,
   blockIsVisible,
+  isSafeInlineImage,
 } from './export-common';
 
 export type { ExportOptions, ExportRequest, ExportResult };
@@ -138,6 +139,25 @@ export function serializeMessagesToMarkdown(
               lines.push('```');
               lines.push('');
             }
+            // Images the tool returned (screenshots, generated pictures).
+            // Nothing at all is emitted when images are off.
+            if (options.imageHandling !== 'skip') {
+              const resultImages = Array.isArray(resultBlock.images) ? resultBlock.images : [];
+              for (const image of resultImages) {
+                if (!image || typeof image !== 'object') continue;
+                if (
+                  options.imageHandling === 'inline' &&
+                  isSafeInlineImage(image.mimeType, image.data)
+                ) {
+                  lines.push(
+                    `![Image returned by tool](data:${String(image.mimeType).toLowerCase()};base64,${String(image.data)})`
+                  );
+                } else {
+                  lines.push('*[Image returned by tool]*');
+                }
+                lines.push('');
+              }
+            }
           }
           break;
 
@@ -147,9 +167,18 @@ export function serializeMessagesToMarkdown(
             lines.push('');
           } else if (options.imageHandling === 'inline') {
             const imgBlock = block as ImageContent;
-            lines.push(
-              `${linePrefix}![Image](data:${imgBlock.source.media_type};base64,${imgBlock.source.data})`
-            );
+            // A stored image block may have no source at all — read the
+            // fields defensively. Only safe raster MIME types whose bytes
+            // match the declared type are embedded; anything else falls back
+            // to the placeholder.
+            const source = imgBlock.source;
+            const mime = typeof source?.media_type === 'string' ? source.media_type : '';
+            const data = typeof source?.data === 'string' ? source.data : '';
+            if (isSafeInlineImage(mime, data)) {
+              lines.push(`${linePrefix}![Image](data:${mime.toLowerCase()};base64,${data})`);
+            } else {
+              lines.push(`${linePrefix}*[Image was attached]*`);
+            }
             lines.push('');
           }
           // 'skip' = do nothing

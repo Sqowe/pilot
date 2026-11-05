@@ -14,18 +14,24 @@ import {
   formatSize,
   blockIsVisible,
   filterExportableMessages,
+  isSafeInlineImage,
   DEFAULT_OPTIONS,
   type ExportOptions,
   type Message,
   type Session,
 } from '../main/chat/export-common';
 import { serializeMessagesToHtml } from '../main/chat/export-html';
+import { serializeMessagesToMarkdown } from '../main/chat/export-markdown';
 
 // ---------------------------------------------------------------------------
 // Fixtures
 // ---------------------------------------------------------------------------
 
 const BASE_OPTIONS: ExportOptions = { ...DEFAULT_OPTIONS };
+
+/** 1x1 transparent PNG — a real payload, so the magic-byte check passes. */
+const PNG_BASE64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 const SESSION: Session = {
   id: 's1',
@@ -438,7 +444,10 @@ describe('serializeMessagesToHtml — content blocks', () => {
     const msgs: Message[] = [
       makeMessage({
         content: [
-          { type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'abc123' } },
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/png', data: PNG_BASE64 },
+          },
           { type: 'text', text: 'here' },
         ],
       }),
@@ -447,7 +456,56 @@ describe('serializeMessagesToHtml — content blocks', () => {
       ...BASE_OPTIONS,
       imageHandling: 'inline',
     });
-    expect(html).toContain('data:image/png;base64,abc123');
+    expect(html).toContain(`data:image/png;base64,${PNG_BASE64}`);
+  });
+
+  it('does not inline an image whose bytes do not match its declared type', async () => {
+    // A payload that is not the raster type it claims to be is not embedded:
+    // the MIME allow-list alone would let an SVG through under a PNG label.
+    const msgs: Message[] = [
+      makeMessage({
+        content: [
+          {
+            type: 'image',
+            source: { type: 'base64', media_type: 'image/jpeg', data: PNG_BASE64 },
+          },
+        ],
+      }),
+    ];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      imageHandling: 'inline',
+    });
+    expect(html).not.toContain('data:image/jpeg');
+    expect(html).toContain('[Image was attached]');
+  });
+
+  it('does not fail on an image block without a source', async () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [{ type: 'image' } as never, { type: 'text', text: 'here' }],
+      }),
+    ];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      imageHandling: 'inline',
+    });
+    expect(html).toContain('here');
+    expect(html).toContain('[Image was attached]');
+  });
+
+  it('does not fail on an image block without a source in markdown', () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [{ type: 'image' } as never, { type: 'text', text: 'here' }],
+      }),
+    ];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      imageHandling: 'inline',
+    });
+    expect(md).toContain('here');
+    expect(md).toContain('*[Image was attached]*');
   });
 
   it('renders file attachment', async () => {
@@ -718,5 +776,257 @@ describe('ExportFormat and extension defaulting', () => {
     const result = appendIfMissing('/tmp/chat', 'pdf');
     expect(result).toMatch(/\.pdf$/);
     expect(result).not.toMatch(/\.md$/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Images a tool returned (tool_result.images)
+//
+// The `images` field on a tool result holds what a tool produced — a
+// screenshot, a generated picture. The renderer shows it; the exporters used
+// to drop it, because the main process had its own copy of the content-block
+// types that did not declare the field. The types now live in
+// src/shared/chat-content-types.ts, and the exporters render the images.
+// ---------------------------------------------------------------------------
+
+/** 1x1 transparent PNG. */
+
+function toolResultWithImage() {
+  return {
+    type: 'tool_result' as const,
+    toolUseId: 'call-1',
+    content: 'screenshot taken',
+    images: [{ data: PNG_BASE64, mimeType: 'image/png' }],
+  };
+}
+
+describe('isSafeInlineImage', () => {
+  it('accepts a known raster MIME type with strict base64', () => {
+    expect(isSafeInlineImage('image/png', PNG_BASE64)).toBe(true);
+    expect(isSafeInlineImage('IMAGE/PNG', PNG_BASE64)).toBe(true);
+  });
+
+  it('rejects a payload whose bytes do not match the declared type', () => {
+    // The MIME allow-list alone would let an SVG through under a PNG label.
+    expect(isSafeInlineImage('image/jpeg', PNG_BASE64)).toBe(false);
+    expect(isSafeInlineImage('image/gif', PNG_BASE64)).toBe(false);
+  });
+
+  it('rejects script-capable and unknown MIME types', () => {
+    expect(isSafeInlineImage('image/svg+xml', PNG_BASE64)).toBe(false);
+    expect(isSafeInlineImage('text/html', PNG_BASE64)).toBe(false);
+    expect(isSafeInlineImage(undefined, PNG_BASE64)).toBe(false);
+  });
+
+  it('rejects payloads that are not strict base64', () => {
+    expect(isSafeInlineImage('image/png', 'not base64!!')).toBe(false);
+    expect(isSafeInlineImage('image/png', 'abc" onerror="x')).toBe(false);
+    expect(isSafeInlineImage('image/png', 'abc def')).toBe(false);
+  });
+
+  it('rejects a missing payload', () => {
+    expect(isSafeInlineImage('image/png', undefined)).toBe(false);
+    expect(isSafeInlineImage('image/png', '')).toBe(false);
+  });
+
+  it('rejects non-string fields instead of throwing', () => {
+    // A stored message can hold anything; a malformed one must not abort the
+    // whole export.
+    expect(isSafeInlineImage(1, PNG_BASE64)).toBe(false);
+    expect(isSafeInlineImage('image/png', 42)).toBe(false);
+    expect(isSafeInlineImage(null, null)).toBe(false);
+    expect(isSafeInlineImage({} as never, PNG_BASE64)).toBe(false);
+  });
+
+  it('accepts base64 without the padding', () => {
+    // Encoders that omit the padding are common; the payload is still valid.
+    const unpadded = PNG_BASE64.replace(/=+$/, '');
+    expect(unpadded.length % 4).not.toBe(0);
+    expect(isSafeInlineImage('image/png', unpadded)).toBe(true);
+  });
+
+  it('rejects a RIFF payload that is not a WebP', () => {
+    // RIFF alone is shared with WAV and AVI — the WEBP fourcc is what tells
+    // them apart.
+    const riff = Buffer.from('RIFF\x24\x00\x00\x00WAVEfmt ', 'latin1').toString('base64');
+    expect(isSafeInlineImage('image/webp', riff)).toBe(false);
+  });
+
+  it('rejects a payload above the inline size limit', () => {
+    const huge = 'A'.repeat(10 * 1024 * 1024 + 4);
+    expect(isSafeInlineImage('image/png', huge)).toBe(false);
+  });
+});
+
+describe('serializeMessagesToHtml — tool result images', () => {
+  it('omits tool result images when tool calls are off', async () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const html = await serializeMessagesToHtml(msgs, SESSION, BASE_OPTIONS);
+    expect(html).not.toContain('Image returned by tool');
+    expect(html).not.toContain('data:image/png');
+  });
+
+  it('renders a placeholder when imageHandling is placeholder', async () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'placeholder',
+    });
+    expect(html).toContain('[Image returned by tool]');
+    expect(html).not.toContain('data:image/png');
+  });
+
+  it('embeds the image when imageHandling is inline', async () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(html).toContain(`data:image/png;base64,${PNG_BASE64}`);
+    expect(html).toContain('alt="Image returned by tool"');
+  });
+
+  it('falls back to a placeholder for an unsafe MIME type', async () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [
+          {
+            type: 'tool_result',
+            toolUseId: 'call-1',
+            content: 'done',
+            images: [{ data: PNG_BASE64, mimeType: 'image/svg+xml' }],
+          },
+        ],
+      }),
+    ];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(html).toContain('[Image returned by tool]');
+    expect(html).not.toContain('data:image/svg+xml');
+  });
+
+  it('skips tool result images when imageHandling is skip', async () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'skip',
+    });
+    expect(html).not.toContain('Image returned by tool');
+    expect(html).not.toContain('data:image/png');
+    // Nothing at all may be emitted for the images — not even an empty
+    // "Result images" section.
+    expect(html).not.toContain('Result images');
+  });
+
+  it('does not fail on a malformed image entry', async () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [
+          {
+            type: 'tool_result',
+            toolUseId: 'call-1',
+            content: 'done',
+            images: [null, undefined, 'not-an-image'] as never,
+          },
+        ],
+      }),
+    ];
+    const html = await serializeMessagesToHtml(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(html).toContain('done');
+    expect(html).not.toContain('data:image/png');
+  });
+});
+
+describe('serializeMessagesToMarkdown — tool result images', () => {
+  it('omits tool result images when tool calls are off', () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, BASE_OPTIONS);
+    expect(md).not.toContain('Image returned by tool');
+  });
+
+  it('renders a placeholder when imageHandling is placeholder', () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'placeholder',
+    });
+    expect(md).toContain('*[Image returned by tool]*');
+    expect(md).not.toContain('data:image/png');
+  });
+
+  it('embeds the image when imageHandling is inline', () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(md).toContain(`![Image returned by tool](data:image/png;base64,${PNG_BASE64})`);
+  });
+
+  it('falls back to a placeholder for an unsafe MIME type', () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [
+          {
+            type: 'tool_result',
+            toolUseId: 'call-1',
+            content: 'done',
+            images: [{ data: PNG_BASE64, mimeType: 'image/svg+xml' }],
+          },
+        ],
+      }),
+    ];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(md).toContain('*[Image returned by tool]*');
+    expect(md).not.toContain('data:image/svg+xml');
+  });
+
+  it('emits nothing when imageHandling is skip', () => {
+    const msgs: Message[] = [makeMessage({ content: [toolResultWithImage()] })];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'skip',
+    });
+    expect(md).not.toContain('Image returned by tool');
+    expect(md).not.toContain('data:image/png');
+  });
+
+  it('does not fail on a malformed image entry', () => {
+    const msgs: Message[] = [
+      makeMessage({
+        content: [
+          {
+            type: 'tool_result',
+            toolUseId: 'call-1',
+            content: 'done',
+            images: [null, undefined, 'not-an-image'] as never,
+          },
+        ],
+      }),
+    ];
+    const md = serializeMessagesToMarkdown(msgs, SESSION, {
+      ...BASE_OPTIONS,
+      includeToolCalls: true,
+      imageHandling: 'inline',
+    });
+    expect(md).toContain('done');
+    expect(md).not.toContain('data:image/png');
   });
 });

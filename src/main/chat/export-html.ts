@@ -36,6 +36,7 @@ import {
   type FileAttachmentContent,
   formatSize,
   blockIsVisible,
+  isSafeInlineImage,
 } from './export-common';
 
 // ---------------------------------------------------------------------------
@@ -400,6 +401,33 @@ export async function serializeMessagesToHtml(
               );
               parts.push(`      </div>\n`);
             }
+            // Images the tool returned (screenshots, generated pictures).
+            // The whole block is skipped when images are off — otherwise an
+            // empty "Result images" heading would be left behind. A stored
+            // `images` that is not an array is ignored as well.
+            const resultImages = Array.isArray(resultBlock.images) ? resultBlock.images : [];
+            if (resultImages.length > 0 && options.imageHandling !== 'skip') {
+              parts.push(`      <div class="details-block">\n`);
+              parts.push(`        <div class="details-summary">Result images</div>\n`);
+              parts.push(`        <div class="details-body">\n`);
+              for (const image of resultImages) {
+                if (!image || typeof image !== 'object') continue;
+                if (
+                  options.imageHandling === 'inline' &&
+                  isSafeInlineImage(image.mimeType, image.data)
+                ) {
+                  parts.push(
+                    `          <img src="data:${escapeHtml(image.mimeType.toLowerCase())};base64,${image.data}" alt="Image returned by tool" style="max-width:100%;border-radius:6px;margin:4px 0;" />\n`
+                  );
+                } else {
+                  parts.push(
+                    `          <p class="image-placeholder">[Image returned by tool]</p>\n`
+                  );
+                }
+              }
+              parts.push(`        </div>\n`);
+              parts.push(`      </div>\n`);
+            }
           }
           break;
 
@@ -408,26 +436,17 @@ export async function serializeMessagesToHtml(
             parts.push(`      <p class="image-placeholder">[Image was attached]</p>\n`);
           } else if (options.imageHandling === 'inline') {
             const imgBlock = block as ImageContent;
-            // Whitelist of safe raster MIME types for inline data-URI embedding.
-            // SVG and other script-capable types are deliberately excluded — SVG
-            // can contain scripts that execute in some consumers (browsers,
-            // DOCX renderers) even when JS is disabled at the outer level.
-            const SAFE_IMAGE_MIMES = new Set([
-              'image/png',
-              'image/jpeg',
-              'image/jpg',
-              'image/gif',
-              'image/webp',
-              'image/bmp',
-            ]);
-            const mime = imgBlock.source.media_type?.toLowerCase() ?? '';
-            // Validate base64 data strictly — reject anything with quotes,
-            // spaces, or non-base64 chars that could break out of the attribute.
-            const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
-            const isValidBase64 = BASE64_RE.test(imgBlock.source.data ?? '');
-            if (SAFE_IMAGE_MIMES.has(mime) && isValidBase64) {
+            // A stored image block may have no source at all — read the
+            // fields defensively and interpolate only the checked locals.
+            const source = imgBlock.source;
+            const mime = typeof source?.media_type === 'string' ? source.media_type : '';
+            const data = typeof source?.data === 'string' ? source.data : '';
+            // Only safe raster MIME types whose bytes match the declared type
+            // are embedded; SVG and other script-capable types fall back to
+            // the placeholder.
+            if (isSafeInlineImage(mime, data)) {
               parts.push(
-                `      <img src="data:${escapeHtml(mime)};base64,${imgBlock.source.data}" alt="Attached image" style="max-width:100%;border-radius:6px;margin:4px 0;" />\n`
+                `      <img src="data:${escapeHtml(mime.toLowerCase())};base64,${data}" alt="Attached image" style="max-width:100%;border-radius:6px;margin:4px 0;" />\n`
               );
             } else {
               // Unsupported or potentially unsafe MIME type — fall back to placeholder
