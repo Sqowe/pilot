@@ -12,6 +12,7 @@ import type {
   SkillsStorageChangeEvent,
 } from '../types';
 import { applySessionUpdate } from '../utils/session-update';
+import { defaultPermissionRules } from '../../shared/permission-rules';
 
 export type GlobalNoticeType = 'info' | 'warning' | 'error' | 'success';
 export type GlobalNoticeAction =
@@ -236,14 +237,7 @@ const defaultSettings: Settings = {
     'glob',
     'grep',
   ],
-  permissionRules: [
-    { tool: 'read', action: 'allow' },
-    { tool: 'glob', action: 'allow' },
-    { tool: 'grep', action: 'allow' },
-    { tool: 'write', action: 'ask' },
-    { tool: 'edit', action: 'ask' },
-    { tool: 'bash', action: 'ask' },
-  ],
+  permissionRules: defaultPermissionRules(),
   bashTrustedCommands: [],
   bashDenylist: [],
   trustedDirectories: [],
@@ -259,6 +253,15 @@ const defaultSettings: Settings = {
   memoryStrategy: 'auto',
   maxContextTokens: 180000,
 };
+
+/**
+ * The queue of permission-rules writes.
+ *
+ * Only one write is in flight at a time: the main process applies the rules
+ * in arrival order, so overlapping writes could leave the interface showing a
+ * list the process is not enforcing.
+ */
+let permissionRulesQueue: Promise<unknown> = Promise.resolve();
 
 export const useAppStore = create<AppState>((set) => ({
   // Initial state
@@ -602,6 +605,78 @@ export const useAppStore = create<AppState>((set) => ({
       settings: { ...state.settings, ...updates },
     })),
   updateSettings: (updates) => {
+    // The permission rules are owned by the main process: it validates them
+    // and answers with the list that is actually in force. The store mirrors
+    // that answer and nothing else — it never holds a list the main process
+    // is not enforcing, so a rejected write cannot leave the UI showing a
+    // deny that never took effect (or an allow that does).
+    if (updates.permissionRules !== undefined) {
+      const { permissionRules: requested, ...rest } = updates;
+
+      // The other settings keys are the renderer's own: they go into the
+      // store right away and travel to main through the usual channel.
+      if (Object.keys(rest).length > 0) {
+        set((state) => ({
+          settings: { ...state.settings, ...rest },
+        }));
+        if (typeof window !== 'undefined' && window.electronAPI) {
+          window.electronAPI.send({
+            type: 'settings.update',
+            payload: rest as Record<string, unknown>,
+          });
+        }
+      }
+
+      const bridge = typeof window !== 'undefined' ? window.electronAPI : undefined;
+      if (!bridge) return;
+
+      // The writes are serialized. The main process applies them in arrival
+      // order and answers with the list in force; two overlapping writes
+      // could leave the interface showing a list the process is not
+      // enforcing (the older write applied, the newer one refused).
+      permissionRulesQueue = permissionRulesQueue
+        .then(() => bridge.config.setPermissionRules(requested))
+        .then((result) => {
+          if (!result?.success && result?.error) {
+            console.warn('[Settings] The permission rules were rejected:', result.error);
+            // A rule that was refused must not look like it took effect:
+            // tell the user, with the main process's own wording.
+            set({
+              globalNotice: {
+                id: `permission-rules-failed-${Date.now()}`,
+                type: 'error',
+                message: 'The permission rules could not be saved.',
+                messageKey: 'settings.permissionRulesFailed',
+                messageValues: { error: result.error },
+              },
+            });
+          }
+          // `applied` is the list in force — also on a refusal, where it is
+          // the list the main process kept.
+          if (Array.isArray(result?.applied)) {
+            set((state) => ({
+              settings: { ...state.settings, permissionRules: result.applied },
+            }));
+          }
+        })
+        .catch((error) => {
+          // The call failed outright, so what is in force is unknown. The
+          // store keeps the last list the main process confirmed — never a
+          // snapshot taken before the request.
+          console.warn('[Settings] Failed to set the permission rules:', error);
+          set({
+            globalNotice: {
+              id: `permission-rules-failed-${Date.now()}`,
+              type: 'error',
+              message: 'The permission rules could not be saved.',
+              messageKey: 'settings.permissionRulesFailed',
+              messageValues: { error: String(error) },
+            },
+          });
+        });
+      return;
+    }
+
     if (typeof window !== 'undefined' && window.electronAPI) {
       window.electronAPI.send({
         type: 'settings.update',

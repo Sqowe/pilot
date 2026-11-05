@@ -8,6 +8,7 @@ import type {
   CreateSetPayload,
   ConfigSaveResult,
   ConfigMutationResult,
+  PermissionRulesResult,
   ProviderPresets,
   Skill,
   BuiltinSkillStatus,
@@ -201,6 +202,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
      */
     save: (config: Partial<AppConfig>): Promise<ConfigSaveResult> =>
       ipcRenderer.invoke('config.save', config),
+    /**
+     * Sets the permission rules. The main process validates the payload and
+     * answers with the list it actually applied — `applied` is present even
+     * when the payload was rejected, so the renderer can reconcile.
+     */
+    setPermissionRules: (rules: unknown): Promise<PermissionRulesResult> =>
+      ipcRenderer.invoke('config.setPermissionRules', rules),
     // The config-set and custom-endpoint mutations signal failure by **rejecting**
     // (cap reached, duplicate URL, endpoint in use, not found). They return no
     // `success` flag: one that is always true only invites a dead branch.
@@ -784,6 +792,7 @@ declare global {
         getPresets: () => Promise<ProviderPresets>;
         getProviderCatalog: () => Promise<ProviderCatalogEntry[]>;
         save: (config: Partial<AppConfig>) => Promise<ConfigSaveResult>;
+        setPermissionRules: (rules: unknown) => Promise<PermissionRulesResult>;
         createSet: (payload: CreateSetPayload) => Promise<ConfigMutationResult>;
         renameSet: (payload: { id: string; name: string }) => Promise<ConfigMutationResult>;
         deleteSet: (payload: { id: string }) => Promise<ConfigMutationResult>;

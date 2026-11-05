@@ -77,6 +77,7 @@ import {
   setAutonomousBlockCallback,
   forgetSessionPermissions,
 } from './config/permission-rules-store';
+import { applyPermissionRules } from './config/permission-rules-service';
 import { mcpConfigStore } from './mcp/mcp-config-store';
 import {
   saveWorkspaceMcpProfile,
@@ -1000,6 +1001,10 @@ app
     // could rewrite it unasked and loosen its own permissions.
     setTrustedDirectories(configStore.get('trustedDirectories'));
     setProtectedWriteFiles([configStore.getPath()]);
+    // And the permission rules: the main process owns them, so the very first
+    // tool call already sees the configured set — no dependency on the
+    // renderer's bootstrap arriving first.
+    setPermissionRules(configStore.get('permissionRules'));
 
     // Log environment variables for debugging
     log('=== Sqowe Pilot Starting ===');
@@ -1918,6 +1923,24 @@ ipcMain.handle('config.getProviderCatalog', async () => {
   // getFullProviderCatalog never rejects — it falls back to builtin-only entries
   // on any import or build failure, so no try/catch is needed here.
   return getFullProviderCatalog();
+});
+
+/**
+ * Set the permission rules.
+ *
+ * The main process owns the rules — they live in its config store and it
+ * hydrates them at startup. This is the one channel that writes them; the
+ * answer always carries the list that is in force afterwards, so the renderer
+ * can reconcile its own state.
+ */
+ipcMain.handle('config.setPermissionRules', (_event, payload: unknown) => {
+  const result = applyPermissionRules(payload);
+  if (!result.success) {
+    logWarn(
+      '[Permissions] Rejected an unusable permission-rules payload; keeping the current rules'
+    );
+  }
+  return result;
 });
 
 ipcMain.handle('config.getPresets', () => {
@@ -5405,8 +5428,15 @@ async function handleClientEvent(event: ClientEvent): Promise<unknown> {
         };
         const hasOwn = (key: string): boolean => Object.prototype.hasOwnProperty.call(payload, key);
 
-        if (Array.isArray(payload.permissionRules)) {
-          setPermissionRules(payload.permissionRules);
+        // The permission rules are written through one channel only:
+        // `config.setPermissionRules`, which validates the payload and answers
+        // with the list it applied, so the renderer can reconcile. A payload
+        // that arrives here is ignored rather than applied silently — applying
+        // it would leave the renderer's view and the enforced rules apart.
+        if (hasOwn('permissionRules')) {
+          logWarn(
+            '[Permissions] Ignoring permissionRules in settings.update — use config.setPermissionRules'
+          );
         }
 
         // Bash trust list and denylist. Normalize ONCE at the IPC boundary

@@ -73,6 +73,7 @@
     "connectorsDesc": "Browser & tool integrations",
     "skills": "Skills",
     "skillsDesc": "Manage custom skills",
+    "permissionRulesFailed": "The permission rules could not be saved: {{error}}",
     "memory": "Memory",
     "memoryDesc": "Manage long-term memory and workspace experience",
     "schedule": "Schedules",

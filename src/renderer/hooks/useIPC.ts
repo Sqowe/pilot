@@ -11,6 +11,7 @@ import type {
   ContentBlock,
 } from '../types';
 import i18n from '../i18n/config';
+import { defaultPermissionRules } from '../../shared/permission-rules';
 
 // Check if running in Electron
 const isElectron = typeof window !== 'undefined' && window.electronAPI !== undefined;
@@ -139,6 +140,14 @@ export function useIPC() {
         globalSkillsPath: config.globalSkillsPath ?? '',
         bashTrustedCommands: config.bashTrustedCommands ?? [],
         bashDenylist: config.bashDenylist ?? [],
+        // The permission rules live in the main process's config. The main
+        // hydrates them at startup, so the bootstrap `settings.update` below
+        // only has to mirror what is already configured — never overwrite it
+        // with the renderer's defaults.
+        permissionRules:
+          Array.isArray(config.permissionRules) && config.permissionRules.length > 0
+            ? config.permissionRules
+            : defaultPermissionRules(),
         // Display only: main hydrates the trusted directories from its own
         // persisted config at startup, so they are deliberately NOT part of
         // the bootstrap `settings.update` below. Edits reach main through
@@ -521,12 +530,17 @@ export function useIPC() {
         // any settings key the UI mutates (see src/renderer/store/index.ts),
         // so `bashTrustedCommands` / `bashDenylist` edits made through the
         // settings UI will reach main automatically.
+        //
+        // The permission rules are NOT part of this: the main process owns
+        // them (they live in its config store) and hydrates them at startup.
+        // Pushing them from here could only overwrite a configured list with
+        // the renderer's copy. They change through
+        // `config.setPermissionRules`, which answers with the list it applied.
         try {
           const latest = useAppStore.getState();
           window.electronAPI.send({
             type: 'settings.update',
             payload: {
-              permissionRules: latest.settings.permissionRules,
               bashTrustedCommands: latest.settings.bashTrustedCommands,
               bashDenylist: latest.settings.bashDenylist,
             } as Record<string, unknown>,

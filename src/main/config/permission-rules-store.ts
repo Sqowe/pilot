@@ -1,19 +1,24 @@
 /**
  * @module main/config/permission-rules-store
  *
- * Main-process cache of Settings.permissionRules.
+ * Main-process cache of the permission rules.
  *
- * The renderer owns the source of truth (Zustand store), but the agent
- * runner needs synchronous access in the main process when wrapping tool
- * `execute()` calls. The renderer mirrors changes via the `settings.update`
- * IPC event; see `src/main/index.ts`.
+ * The rules live in the main process's config store (AppConfig
+ * `permissionRules`), so the agent runner has them synchronously, from
+ * startup, without waiting for the renderer. The renderer mirrors changes via
+ * the `settings.update` IPC event; see `src/main/index.ts`.
  *
  * Security note: renderer-originated settings are treated as untrusted at
  * this boundary. All rules are validated and coerced before being cached —
  * unknown / malformed values fall back to `'ask'` so the worst-case is a
  * harmless extra prompt, never an unintended auto-allow.
  */
-import type { PermissionRule } from '../../renderer/types';
+import type { PermissionRule } from '../../shared/permission-rules';
+import {
+  defaultPermissionRules,
+  sanitizePermissionRules,
+  VALID_PERMISSION_ACTIONS,
+} from '../../shared/permission-rules';
 import {
   parseMcpToolName,
   decideMcpToolPermission,
@@ -49,21 +54,10 @@ import type { PermissionAskReason } from '../../shared/permission-reason';
 export { splitBashSubCommands } from '../../shared/bash-restrictions';
 export { sanitizeBashCommandList, sanitizeTrustedDirectories };
 
-// Mirrors the renderer defaults in src/renderer/store/index.ts
-const DEFAULT_RULES: PermissionRule[] = [
-  { tool: 'read', action: 'allow' },
-  { tool: 'glob', action: 'allow' },
-  { tool: 'grep', action: 'allow' },
-  { tool: 'ls', action: 'allow' },
-  { tool: 'find', action: 'allow' },
-  { tool: 'write', action: 'ask' },
-  { tool: 'edit', action: 'ask' },
-  { tool: 'bash', action: 'ask' },
-];
+// The default rules and their sanitizer live in src/shared/permission-rules.ts,
+// shared with the renderer — see that file for why.
 
-const VALID_ACTIONS: ReadonlySet<PermissionRule['action']> = new Set(['allow', 'deny', 'ask']);
-
-let rules: PermissionRule[] = [...DEFAULT_RULES];
+let rules: PermissionRule[] = defaultPermissionRules();
 
 /** Session-scoped "always allow" decisions, keyed by sessionId → set of lowercase tool names. */
 const alwaysAllowBySession = new Map<string, Set<string>>();
@@ -129,35 +123,15 @@ let onAutonomousBlock: ((sessionId: string, toolName: string, command: string) =
   null;
 
 /**
- * Sanitize an untrusted rules payload from IPC. Drops entries with empty
- * tool names, coerces invalid `action` values to `'ask'`, and preserves
- * optional string `pattern` fields. Returns null for non-array input.
+ * Replace the cached rules.
+ *
+ * The payload is untrusted (it may come straight from the renderer): it is
+ * sanitized by `sanitizePermissionRules()` before it is cached, and a payload
+ * that sanitizes to nothing falls back to the shipped defaults.
  */
-function sanitizeRules(input: unknown): PermissionRule[] | null {
-  if (!Array.isArray(input)) return null;
-  const out: PermissionRule[] = [];
-  for (const raw of input) {
-    if (!raw || typeof raw !== 'object') continue;
-    const r = raw as Partial<PermissionRule>;
-    const tool = typeof r.tool === 'string' ? r.tool.trim() : '';
-    if (!tool) continue;
-
-    const pattern = typeof r.pattern === 'string' ? r.pattern : undefined;
-    const rawAction = typeof r.action === 'string' ? r.action : '';
-    const action: PermissionRule['action'] = VALID_ACTIONS.has(
-      rawAction as PermissionRule['action']
-    )
-      ? (rawAction as PermissionRule['action'])
-      : 'ask'; // Conservative fallback for unknown / malformed actions
-
-    out.push({ tool, pattern, action });
-  }
-  return out;
-}
-
 export function setPermissionRules(next: unknown): void {
-  const sanitized = sanitizeRules(next);
-  rules = sanitized && sanitized.length > 0 ? sanitized : [...DEFAULT_RULES];
+  const sanitized = sanitizePermissionRules(next);
+  rules = sanitized && sanitized.length > 0 ? sanitized : defaultPermissionRules();
 }
 
 export function getPermissionRules(): PermissionRule[] {
@@ -173,9 +147,9 @@ export function getPermissionRules(): PermissionRule[] {
 // full policy model, shell-syntax rules, and per-pattern matching semantics.
 //
 // Startup race: between launch and first hydration, both lists are empty so
-// a bash call falls through to the generic rule engine — same pattern as
-// `permissionRules`. A follow-up could migrate both to main-process
-// persistence.
+// a bash call falls through to the generic rule engine. The main process
+// hydrates both from its own persisted config at startup (src/main/index.ts),
+// so this window no longer exists for them.
 
 let bashTrustedCommands: string[] = [];
 let bashDenylist: string[] = [];
@@ -306,7 +280,7 @@ function matchGenericRule(
   for (const rule of rules) {
     if (rule.tool.toLowerCase() !== lowered) continue;
     if (rule.pattern && !matchesPattern(rule.pattern, inputStr)) continue;
-    return VALID_ACTIONS.has(rule.action) ? rule.action : 'ask';
+    return VALID_PERMISSION_ACTIONS.has(rule.action) ? rule.action : 'ask';
   }
   return null;
 }

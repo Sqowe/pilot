@@ -73,6 +73,7 @@
     "connectorsDesc": "Böngésző és eszköz integrációk",
     "skills": "Képességek",
     "skillsDesc": "Egyéni képességek kezelése",
+    "permissionRulesFailed": "Az engedélyezési szabályok nem menthetők: {{error}}",
     "memory": "Memória",
     "memoryDesc": "Hosszú távú memória és munkaterület élmény kezelése",
     "schedule": "Ütemezések",

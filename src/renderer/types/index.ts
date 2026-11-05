@@ -984,6 +984,16 @@ export type ConfigSaveResult =
   | { success: false; error: string };
 
 /**
+ * Result of setting the permission rules.
+ *
+ * The main process owns the rules: it validates the payload and answers with
+ * the list it actually applied. `applied` is always present — on rejection it
+ * is the list that stayed in force, so the renderer can reconcile its own
+ * state instead of showing rules the main process is not enforcing.
+ */
+export type { PermissionRulesResult } from '../../shared/permission-rules';
+
+/**
  * Result of a config mutation whose only failure mode is a rejected promise.
  *
  * The config-set and custom-endpoint handlers validate by throwing (cap reached,
@@ -1078,6 +1088,9 @@ export interface AppConfig {
   bashTrustedCommands?: string[];
   bashDenylist?: string[];
   trustedDirectories?: string[];
+  // The permission rules applied to tool calls. Optional on the renderer side
+  // because the Settings bootstrap hydrates them defensively.
+  permissionRules?: PermissionRule[];
   theme?: AppTheme;
   sandboxEnabled?: boolean;
   memoryEnabled?: boolean;

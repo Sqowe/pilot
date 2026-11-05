@@ -69,6 +69,7 @@ function makeConfig(): AppConfig {
     bashTrustedCommands: [],
     bashDenylist: [],
     trustedDirectories: [],
+    permissionRules: [],
     schedulerCatchUpPolicy: 'ask',
     schedulerConflictPolicy: 'queue',
     schedulerRunHistoryDepth: 10,

@@ -38,6 +38,11 @@ import {
   type SystemPromptFileName,
 } from '../../shared/system-prompt-file-choices';
 import { sanitizeBashCommandList, sanitizeTrustedDirectories } from './permission-rules-store';
+import {
+  defaultPermissionRules,
+  sanitizePermissionRules,
+  type PermissionRule,
+} from '../../shared/permission-rules';
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { THINKING_LEVELS } from '../../shared/thinking-levels';
 import {
@@ -398,6 +403,11 @@ export interface AppConfig {
   // See docs/design/trusted-directories.md.
   trustedDirectories: string[];
 
+  // The permission rules applied to tool calls. Persisted here so the main
+  // process has them at startup, before the renderer's IPC hydration races
+  // with the first tool call.
+  permissionRules: PermissionRule[];
+
   // Developer logs
   enableDevLogs: boolean;
 
@@ -633,6 +643,7 @@ const defaultConfig: AppConfig = {
 
   bashDenylist: [...DEFAULT_BASH_DENYLIST],
   trustedDirectories: [...DEFAULT_BASH_TRUSTED_DIRECTORIES],
+  permissionRules: defaultPermissionRules(),
   enableDevLogs: false,
   theme: 'light',
   sandboxEnabled: false,
@@ -1102,6 +1113,19 @@ function toBoolean(value: unknown, fallback: boolean): boolean {
 // IPC handler, runtime policy, and persisted config all normalize
 // identically at the trust boundary.
 const toStringArray = sanitizeBashCommandList;
+
+/**
+ * The permission rules to store.
+ *
+ * A payload that sanitizes to an empty list (malformed, or empty) must not
+ * wipe the configured rules: the caller passes the fallback to keep — the
+ * shipped defaults when reading the stored config, the current rules when
+ * applying an update.
+ */
+function normalizePermissionRules(value: unknown, fallback: PermissionRule[]): PermissionRule[] {
+  const sanitized = sanitizePermissionRules(value);
+  return sanitized && sanitized.length > 0 ? sanitized : fallback;
+}
 
 function toNonEmptyString(value: unknown): string | null {
   if (typeof value !== 'string') {
@@ -2752,6 +2776,7 @@ export class ConfigStore {
       bashTrustedCommands: toStringArray(raw.bashTrustedCommands),
       bashDenylist: toStringArray(raw.bashDenylist),
       trustedDirectories: sanitizeTrustedDirectories(raw.trustedDirectories),
+      permissionRules: normalizePermissionRules(raw.permissionRules, defaultPermissionRules()),
       enableDevLogs: toBoolean(raw.enableDevLogs, defaultConfig.enableDevLogs),
       theme: isAppTheme(raw.theme) ? raw.theme : defaultConfig.theme,
       sandboxEnabled: toBoolean(raw.sandboxEnabled, defaultConfig.sandboxEnabled),
@@ -3324,6 +3349,23 @@ export class ConfigStore {
    */
   update(updates: Partial<AppConfig>): void {
     const current = this.getAll();
+
+    // The permission rules have one write path: `setPermissionRules()` below,
+    // called by `applyPermissionRules()` (`permission-rules-service.ts`),
+    // which also updates the in-memory gate the permission check reads. A
+    // generic write here would persist rules the running process is not
+    // enforcing — the store and the gate would disagree until the next
+    // start. So the field is dropped from the payload and the current rules
+    // are carried over explicitly.
+    const safeUpdates: Partial<AppConfig> = { ...updates };
+    if (updates.permissionRules !== undefined) {
+      logWarn(
+        '[Config] Ignoring permissionRules in a generic config update — use setPermissionRules()'
+      );
+      delete safeUpdates.permissionRules;
+    }
+    updates = safeUpdates;
+
     let nextConfigSets = current.configSets.map((set) => this.cloneConfigSet(set));
 
     if (Array.isArray(updates.configSets) && updates.configSets.length > 0) {
@@ -3641,6 +3683,14 @@ export class ConfigStore {
           ? normalizeOrphanDismissals(updates.orphanDismissals)
           : current.orphanDismissals,
     };
+    // The permission rules are carried over from the current config
+    // explicitly, not by the spread above: they are written only through
+    // `setPermissionRules()`, and a generic save must never drop them (a
+    // missing list normalizes back to the shipped defaults, which allow
+    // `read`) nor persist a list the in-memory gate is not enforcing. Read
+    // them again right before the save, so a change that landed while this
+    // save was being prepared is not overwritten with a stale list.
+    mergedForSave.permissionRules = this.getAll().permissionRules;
     // httpProxy is optional — delete from the merged object when the user
     // clears it (empty string) so normalizeConfig sees it as absent.
     const isHttpProxyClearing =
@@ -3654,6 +3704,21 @@ export class ConfigStore {
       this.store.delete('httpProxy' as unknown as keyof AppConfig);
     }
     this.saveConfig(mergedForSave);
+  }
+
+  /**
+   * Persist the permission rules.
+   *
+   * The rules have exactly one write path: `applyPermissionRules()`
+   * (`src/main/config/permission-rules-service.ts`), which validates the
+   * payload, updates the in-memory gate the permission check reads and calls
+   * this method. `update()` deliberately ignores the field, so a generic
+   * config write cannot persist rules the running process is not enforcing.
+   */
+  setPermissionRules(rules: PermissionRule[]): void {
+    const current = this.getAll();
+    const normalized = normalizePermissionRules(rules, current.permissionRules);
+    this.saveConfig({ ...current, permissionRules: normalized });
   }
 
   /**

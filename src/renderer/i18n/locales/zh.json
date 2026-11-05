@@ -73,6 +73,7 @@
     "connectorsDesc": "浏览器和工具集成",
     "skills": "技能",
     "skillsDesc": "管理自定义技能",
+    "permissionRulesFailed": "无法保存权限规则：{{error}}",
     "memory": "记忆",
     "memoryDesc": "管理长期记忆与工作区经验",
     "schedule": "定时任务",
