@@ -226,26 +226,6 @@ export function shouldAllowEmptyOpenAIApiKey(
   );
 }
 
-export function isOllamaLegacyCustomOpenAIConfig(
-  config: Pick<AppConfig, 'provider' | 'customProtocol' | 'baseUrl'>
-): boolean {
-  if (!(config.provider === 'custom' && config.customProtocol === 'openai')) {
-    return false;
-  }
-  const normalized = normalizeBaseUrl(config.baseUrl);
-  if (!normalized || !isLoopbackBaseUrl(normalized)) {
-    return false;
-  }
-  try {
-    const parsed = new URL(normalized);
-    const port = parsed.port || (parsed.protocol === 'https:' ? '443' : '80');
-    const pathname = parsed.pathname.replace(/\/+$/, '');
-    return port === '11434' && (!pathname || pathname === '/v1');
-  } catch {
-    return false;
-  }
-}
-
 export function shouldAllowEmptyGeminiApiKey(
   config: Pick<AppConfig, 'provider' | 'customProtocol' | 'baseUrl'>
 ): boolean {

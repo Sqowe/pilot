@@ -342,18 +342,6 @@ export class LimaSync {
   }
 
   /**
-   * Copy a single file to sandbox (deprecated - use syncFileToSandbox instead)
-   */
-  static async copyFileToSandbox(
-    sessionId: string,
-    macPath: string,
-    relativePath: string
-  ): Promise<boolean> {
-    const result = await this.syncFileToSandbox(sessionId, macPath, relativePath);
-    return result.success;
-  }
-
-  /**
    * Get the sandbox path for a session (if initialized)
    */
   static getSandboxPath(sessionId: string): string | null {

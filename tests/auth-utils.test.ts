@@ -4,7 +4,6 @@ import {
   normalizeOllamaBaseUrl,
   getUnifiedUnsupportedCustomOpenAIBaseUrl,
   isOfficialOpenAIBaseUrl,
-  isOllamaLegacyCustomOpenAIConfig,
   isLoopbackBaseUrl,
   isLikelyOAuthAccessToken,
   normalizeAnthropicBaseUrl,
@@ -281,39 +280,5 @@ describe('auth-utils', () => {
       apiKey: 'sk-ollama-local-proxy',
       baseUrl: 'http://localhost:11434/v1',
     });
-  });
-
-  it('detects legacy custom openai localhost ollama configs conservatively', () => {
-    expect(
-      isOllamaLegacyCustomOpenAIConfig({
-        provider: 'custom',
-        customProtocol: 'openai',
-        baseUrl: 'http://localhost:11434/v1',
-      })
-    ).toBe(true);
-
-    expect(
-      isOllamaLegacyCustomOpenAIConfig({
-        provider: 'custom',
-        customProtocol: 'openai',
-        baseUrl: 'http://localhost:11434',
-      })
-    ).toBe(true);
-
-    expect(
-      isOllamaLegacyCustomOpenAIConfig({
-        provider: 'custom',
-        customProtocol: 'openai',
-        baseUrl: 'https://ollama.example.internal/v1',
-      })
-    ).toBe(false);
-
-    expect(
-      isOllamaLegacyCustomOpenAIConfig({
-        provider: 'custom',
-        customProtocol: 'openai',
-        baseUrl: 'http://localhost:8080/v1',
-      })
-    ).toBe(false);
   });
 });

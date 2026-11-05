@@ -20,7 +20,6 @@ import {
 } from '../utils/store-encryption';
 import {
   isOpenAIProvider,
-  isOllamaLegacyCustomOpenAIConfig,
   normalizeAnthropicBaseUrl,
   normalizeOllamaBaseUrl,
   resolveOllamaCredentials,
@@ -2297,17 +2296,6 @@ export class ConfigStore {
         model: typeof raw.model === 'string' ? raw.model : undefined,
       });
       activeProfileKey = derivedProfileKey;
-    }
-
-    if (
-      activeProfileKey === 'custom:openai' &&
-      isOllamaLegacyCustomOpenAIConfig({
-        provider,
-        customProtocol,
-        baseUrl: profiles['custom:openai']?.baseUrl,
-      })
-    ) {
-      profiles.ollama = this.normalizeProfile('ollama', profiles['custom:openai']);
     }
 
     if (!profiles[activeProfileKey]) {

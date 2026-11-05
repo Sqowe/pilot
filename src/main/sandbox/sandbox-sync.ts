@@ -264,14 +264,6 @@ export class SandboxSync {
   }
 
   /**
-   * Sync changes from sandbox back to Windows (legacy alias for syncToWindows)
-   * @deprecated Use syncToWindows instead
-   */
-  static async finalSync(sessionId: string): Promise<SyncResult> {
-    return this.syncToWindows(sessionId);
-  }
-
-  /**
    * Clean up sandbox directory for a specific session
    */
   static async cleanup(sessionId: string): Promise<void> {
