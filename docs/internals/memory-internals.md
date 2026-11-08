@@ -284,6 +284,11 @@ The model receives `search_workspace_chats` and `read_workspace_chat` tools scop
 the current workspace. It decides autonomously when to search past conversations —
 for example, when the user references a prior decision or asks to continue previous work.
 
+It also receives `memory_save` and `memory_forget` (`createCoreMemoryWriteTools`), for when
+the user asks it to remember or forget something. They change core memory through the
+store, never through the file — see "Changes the agent makes" in
+[memory-system-architecture.md](memory-system-architecture.md).
+
 This replaces the previous approach where experience memory was pre-injected into every
 prompt via a Navigator LLM. The active approach saves context window budget and gives
 the model explicit control over what past context it retrieves.

@@ -89,6 +89,35 @@ CoreMemoryStore.applyActions(actions, sourceWorkspace)
 Saved to core_memory.json
 ```
 
+### Changes the agent makes: `memory_save` and `memory_forget`
+
+When the user asks the agent to remember or to forget something, it has two tools for
+it, given with the chat search tools by `MemoryExtension` (only when memory is on for the
+app and for the chat):
+
+| Tool            | Input                                                                | Service method      |
+| --------------- | -------------------------------------------------------------------- | ------------------- |
+| `memory_save`   | `category`, `key` (snake_case, ≤ 64), `value` (≤ 1000, as in the UI) | `saveCoreEntry()`   |
+| `memory_forget` | `key` as `<core_memory>` shows it, e.g. `preferences.disliked_films` | `forgetCoreEntry()` |
+
+Both go through `CoreMemoryStore.applyActions`, the path the extractor and the Settings
+screen use. That matters: the store loads `core_memory.json` once and keeps it in the
+process, so **a change written to the file directly is overwritten on the store's next
+save**. Before these tools an agent asked to remember something did exactly that — a
+script rewrote the file — and the app's own save replaced it minutes later; the user's
+"put it back" was overwritten the same way.
+
+- An entry saved by the agent belongs to the chat's workspace, as an extracted one does.
+- `memory_save` reports the entries the 24-entry limit pushed out, so the agent can say so.
+- `memory_forget` removes only an entry `getEntriesForWorkspace()` shows in the chat's
+  workspace: the agent cannot remove what it never sees.
+- Neither tool has a permission rule, so each call asks by default; the dialog shows the
+  key and the text.
+- The `<memory_context>` block tells the agent that memory updates itself after each reply,
+  to use these tools when asked, and never to touch the memory files. Those files are also
+  a place where secrets are kept for the permission gate (see BASH_COMMAND_RESTRICTIONS.md,
+  "The app's own data"), so reading or changing them asks.
+
 ### Key Files
 
 | File                       | Purpose                                   |

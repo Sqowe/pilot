@@ -1465,7 +1465,9 @@
       "list_directory": "List directory contents in the workspace",
       "execute_command": "Execute shell commands in the workspace",
       "glob": "Search files by pattern",
-      "grep": "Search file contents"
+      "grep": "Search file contents",
+      "memory_save": "Save a fact to the app's memory",
+      "memory_forget": "Remove a fact from the app's memory"
     }
   },
   "sudo": {

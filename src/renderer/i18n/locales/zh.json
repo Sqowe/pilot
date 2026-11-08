@@ -1403,7 +1403,9 @@
       "list_directory": "列出工作区中的目录内容",
       "execute_command": "在工作区中执行 shell 命令",
       "glob": "按模式搜索文件",
-      "grep": "搜索文件内容"
+      "grep": "搜索文件内容",
+      "memory_save": "将信息保存到应用的记忆中",
+      "memory_forget": "从应用的记忆中删除信息"
     }
   },
   "sudo": {

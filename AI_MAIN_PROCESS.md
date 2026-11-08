@@ -384,6 +384,11 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   (SQLite + embeddings), and per-session **state** (JSON).
 - `memory-service.ts` owns orchestration (ingestion queue, retriever, navigator,
   LLM client). Store modules own SQL; extractors own prompting.
+- **Core memory has one writer: `CoreMemoryStore`**, which loads `core_memory.json` once
+  and keeps it in the process — a change made to the file from outside is overwritten on
+  its next save. Every change goes through `applyActions`: the extractor, the Settings
+  IPC, and the agent's `memory_save` / `memory_forget` tools (`createCoreMemoryWriteTools`).
+  Do not give the agent another way in.
 - **Embedding configuration has its own gate.** `memoryRuntime.embedding` carries
   `inheritFromActive`; when a custom embedding config leaves `provider`
   undefined, code must **not** silently substitute the active _chat_ provider —

@@ -4,6 +4,7 @@ import type {
 } from '../extensions/agent-runtime-extension';
 import type { MemoryService } from './memory-service';
 import { createWorkspaceChatSearchTools } from './memory-chat-search-tool';
+import { createCoreMemoryWriteTools } from './memory-tools';
 
 export class MemoryExtension implements AgentRuntimeExtension {
   readonly name = 'memory';
@@ -22,7 +23,10 @@ export class MemoryExtension implements AgentRuntimeExtension {
 
     return {
       promptPrefix: await this.memoryService.buildPromptPrefix(session, prompt),
-      customTools: createWorkspaceChatSearchTools(this.memoryService, session.cwd),
+      customTools: [
+        ...createWorkspaceChatSearchTools(this.memoryService, session.cwd),
+        ...createCoreMemoryWriteTools(this.memoryService, session.cwd),
+      ],
     };
   }
 

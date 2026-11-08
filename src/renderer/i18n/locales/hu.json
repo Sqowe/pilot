@@ -1465,7 +1465,9 @@
       "list_directory": "Könyvtár tartalom listázása",
       "execute_command": "Shell parancsok végrehajtása a munkaterületen",
       "glob": "Fájlok keresése minta alapján",
-      "grep": "Fájl tartalom keresése"
+      "grep": "Fájl tartalom keresése",
+      "memory_save": "Adat mentése az alkalmazás memóriájába",
+      "memory_forget": "Adat törlése az alkalmazás memóriájából"
     }
   },
   "sudo": {

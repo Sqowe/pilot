@@ -25,7 +25,8 @@ describe('memory integration wiring', () => {
     expect(runner).toContain('this.extensionManager.beforeSessionRun');
     expect(runner).toContain('skillsSignature');
     expect(memoryExtension).toContain('createWorkspaceChatSearchTools');
-    expect(memoryExtension).toContain('customTools: createWorkspaceChatSearchTools(');
+    // Which tools the extension gives, and when: src/tests/memory/memory-write-tools.test.ts.
+    expect(memoryExtension).toContain('createCoreMemoryWriteTools(');
   });
 
   it('adds a dedicated Memory settings tab and preload bridge', () => {

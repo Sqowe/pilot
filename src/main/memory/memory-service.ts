@@ -26,6 +26,7 @@ import { runExperienceMemoryMigration } from './memory-db-migration';
 import type { ExperienceDbStatus } from './memory-types';
 import type {
   ChunkMemoryItem,
+  CoreMemoryCategory,
   MemoryDebugFileContent,
   MemoryDebugFileInfo,
   MemoryIngestionInput,
@@ -50,10 +51,11 @@ import {
   messagesToTranscriptFiltered,
   normalizeWorkspaceKey,
   parseCoreCombinedKey,
+  resolveCoreCombinedKey,
   safeRemoveFile,
   blobToEmbedding,
 } from './memory-utils';
-import { createMemoryTools } from './memory-tools';
+import { MAX_CORE_ENTRY_LENGTH, createMemoryTools } from './memory-tools';
 
 interface MemoryPaths {
   storageRoot: string;
@@ -151,6 +153,39 @@ function assertSafeMemoryPaths(storageRoot: string, artifactsDir: string): void 
 
 function escapeMemoryContextText(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+/** What `saveCoreEntry` did, for the `memory_save` tool to say. */
+export interface CoreEntrySaveResult {
+  /**
+   * `empty`: no key or no text; `invalid`: the category is not one of the four, or the key
+   * is not snake_case of at most 64 characters; `not-visible`: the key belongs to another
+   * folder or chat.
+   */
+  status: 'saved' | 'empty' | 'invalid' | 'not-visible';
+  savedKey: string | null;
+  /** Entries this chat could see that the size limit pushed out to make room. */
+  pushedOut: string[];
+  /** How many entries of other folders or chats it pushed out; not named. */
+  pushedOutElsewhere: number;
+}
+
+/** Line breaks and other control characters, which would start a made-up memory entry. */
+// eslint-disable-next-line no-control-regex
+const MEMORY_VALUE_CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
+
+/** The categories and the key form `memory_save` accepts. */
+const CORE_ENTRY_CATEGORIES: ReadonlySet<string> = new Set([
+  'identity',
+  'preferences',
+  'skills',
+  'interests',
+]);
+const CORE_ENTRY_KEY = /^[a-z0-9_]{1,64}$/;
+
+/** An entry's text on one line, with its spaces as written. */
+function oneLineValue(value: string): string {
+  return value.replace(MEMORY_VALUE_CONTROL, ' ').trim();
 }
 
 /** Decode a BLOB buffer to a number[] for JSON export. Returns [] on invalid input. */
@@ -490,7 +525,11 @@ export class MemoryService {
     // Only inject entries that are from the current workspace OR confirmed across 2+ workspaces
     const relevantEntries = this.getCoreStore().getEntriesForWorkspace(currentWorkspace);
     if (relevantEntries.length) {
-      const coreBlock = relevantEntries.map((e) => `- ${e.combinedKey}: ${e.value}`).join('\n');
+      // One line per entry, whoever wrote it: a line break in a key or a text — from the
+      // extractor as much as from memory_save — must not add a made-up entry.
+      const coreBlock = relevantEntries
+        .map((e) => `- ${oneLineValue(e.combinedKey)}: ${oneLineValue(e.value)}`)
+        .join('\n');
       sections.push(`<core_memory>\n${escapeMemoryContextText(coreBlock)}\n</core_memory>`);
       coreMatched = relevantEntries.length;
     }
@@ -530,6 +569,9 @@ export class MemoryService {
       'You also have access to search_workspace_chats and read_workspace_chat tools to search',
       'past conversations from this workspace when you need additional context about prior',
       'decisions, discussions, or implementations.',
+      'Core memory is updated automatically from the conversation after each reply. When the',
+      'user explicitly asks you to remember or to forget something, use memory_save or',
+      'memory_forget. Never read or change the memory files on disk.',
       ...sections,
       '</memory_context>',
     ].join('\n');
@@ -993,6 +1035,78 @@ export class MemoryService {
       },
     ]);
     return { success: true };
+  }
+
+  /**
+   * Save one core-memory entry at the agent's request — the `memory_save` tool. It goes
+   * through the store that owns the file, like the automatic extraction and the Memory
+   * settings, so the store's next save keeps it; a change made to the file directly is
+   * overwritten by that save. The entry belongs to `sourceWorkspace` (null: a chat without
+   * a folder), as an extracted one would.
+   *
+   * A chat writes only what it can see: a key that exists for another folder or chat, and
+   * that the memory block of this one does not show, is not overwritten (`not-visible`).
+   * The text is put on one line — a line break would add a made-up entry to the memory
+   * block. Of the entries the store's size limit pushes out, only those this chat could see
+   * are named; the others are only counted.
+   */
+  saveCoreEntry(input: {
+    category: CoreMemoryCategory;
+    key: string;
+    value: string;
+    sourceWorkspace: string | null;
+  }): CoreEntrySaveResult {
+    const key = input.key.trim();
+    const value = oneLineValue(input.value).slice(0, MAX_CORE_ENTRY_LENGTH);
+    const nothing = { savedKey: null, pushedOut: [], pushedOutElsewhere: 0 };
+    if (!key || !value) return { status: 'empty', ...nothing };
+    // The tool's schema says the same; this holds whoever calls.
+    if (!CORE_ENTRY_CATEGORIES.has(input.category) || !CORE_ENTRY_KEY.test(key)) {
+      return { status: 'invalid', ...nothing };
+    }
+
+    const store = this.getCoreStore();
+    const combinedKey = resolveCoreCombinedKey(input.category, key);
+    const visible = new Set(
+      store.getEntriesForWorkspace(input.sourceWorkspace).map((entry) => entry.combinedKey)
+    );
+    const before = Object.keys(store.getRaw());
+    if (before.includes(combinedKey) && !visible.has(combinedKey)) {
+      return { status: 'not-visible', ...nothing, savedKey: null };
+    }
+
+    const applied = store.applyActions(
+      [{ op: 'upsert', category: input.category, key, value }],
+      input.sourceWorkspace
+    );
+    const savedKey = applied[0]?.combinedKey ?? null;
+    if (!savedKey) return { status: 'empty', ...nothing };
+    const after = new Set(Object.keys(store.getRaw()));
+    const dropped = before.filter((existing) => !after.has(existing));
+    return {
+      status: 'saved',
+      savedKey,
+      pushedOut: dropped.filter((existing) => visible.has(existing)),
+      pushedOutElsewhere: dropped.filter((existing) => !visible.has(existing)).length,
+    };
+  }
+
+  /**
+   * Remove one core-memory entry at the agent's request — the `memory_forget` tool.
+   * `combinedKey` is the key as the memory block in the prompt shows it
+   * (`preferences.disliked_films`). Only an entry that block can show in
+   * `currentWorkspace` can be removed: the agent cannot reach entries it never sees.
+   * Returns false when there is no such entry.
+   */
+  forgetCoreEntry(combinedKey: string, currentWorkspace: string | null): boolean {
+    const trimmed = combinedKey.trim();
+    if (!trimmed) return false;
+    const visible = this.getCoreStore()
+      .getEntriesForWorkspace(currentWorkspace)
+      .some((entry) => entry.combinedKey === trimmed);
+    if (!visible) return false;
+    this.deleteCoreEntry(trimmed);
+    return true;
   }
 
   deleteSession(sessionId: string): Promise<void> {
