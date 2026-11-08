@@ -485,6 +485,14 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   `ask` into `allow`. For `write` / `edit`, inside → `allow` (a user `deny` rule
   still wins), outside → `ask`. The app's own settings file always asks
   (`setProtectedWriteFiles`). Design: `docs/design/trusted-directories.md`.
+- **The app's own data folders are places where secrets are kept**
+  (`setAppDataPlacesLookup`, `buildAppDataPlaces` in `secret-locations.ts`): the data
+  folder minus `default_working_dir` and `claude/`, a moved memory folder, and the
+  pre-rename `open-cowork` copy. Bash asks by path — every word resolved from each directory
+  the shell may be in, following `cd` through `shell-directories.ts` as the write zone does —
+  and by text; the read family and `write` / `edit` ask by path, and `write` / `edit` also by
+  the text they put into a file. Decided before trusted directories and session memory. A new sub-folder the
+  agent must use on purpose goes into `allowedInDataDir` in `src/main/index.ts`.
 - **Every prompt and its answer are logged at the `AUDIT` level** by the gate
   (`permission-gate.ts`), which is kept even with detailed logs off — the dialog leaves no
   other trace. Put a value from the tool call into an audit line only through `oneLine()`.
@@ -494,7 +502,7 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   session delete.
 - **The bash engine is one source of truth**, shared by the app and the `pi` CLI
   extension: `src/shared/bash-restrictions/` (`scan.ts`, `engine.ts`,
-  `write-zone.ts`, `secret-locations.ts`, `settings.ts`).
+  `write-zone.ts`, `secret-locations.ts`, `shell-directories.ts`, `settings.ts`).
   Edit it once, never fork a copy into a host. `permission-rules-store.ts` imports
   from it — do not reimplement matching logic locally. Its `index.ts` stays free of
   file-system imports; `write-zone.ts` and `secret-locations.ts` (which resolve real

@@ -72,11 +72,13 @@ import {
   sanitizeBashCommandList,
   setTrustedDirectories,
   setProtectedWriteFiles,
+  setAppDataPlacesLookup,
   sanitizeTrustedDirectories,
   markSessionAutonomous,
   setAutonomousBlockCallback,
   forgetSessionPermissions,
 } from './config/permission-rules-store';
+import { buildAppDataPlaces } from '../shared/bash-restrictions/secret-locations';
 import { applyPermissionRules } from './config/permission-rules-service';
 import { mcpConfigStore } from './mcp/mcp-config-store';
 import {
@@ -1001,6 +1003,23 @@ app
     // could rewrite it unasked and loosen its own permissions.
     setTrustedDirectories(configStore.get('trustedDirectories'));
     setProtectedWriteFiles([configStore.getPath()]);
+    // The app's own data — the settings with the access keys, the chats, the memory —
+    // asks before any read or change, like a place where secrets are kept. The agent
+    // still uses two sub-folders on purpose: the default workspace and the skills and
+    // plugins under `claude/`. The other folders: the memory folder when the settings
+    // move it, and the pre-rename copy `open-cowork` (src/main/migration/bootstrap.ts),
+    // which keeps an older settings file — only where it exists: the app never creates it,
+    // and its name is also this repository's. The memory folder is read at each decision.
+    const appDataDir = app.getPath('userData');
+    const legacyDataDir = join(app.getPath('appData'), 'open-cowork');
+    const legacyDirs = fs.existsSync(legacyDataDir) ? [legacyDataDir] : [];
+    setAppDataPlacesLookup(() =>
+      buildAppDataPlaces({
+        dataDir: appDataDir,
+        allowedInDataDir: ['default_working_dir', 'claude'],
+        otherDirs: [getMemoryStorageRoot(), ...legacyDirs],
+      })
+    );
     // And the permission rules: the main process owns them, so the very first
     // tool call already sees the configured set — no dependency on the
     // renderer's bootstrap arriving first.

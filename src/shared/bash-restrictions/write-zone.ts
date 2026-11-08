@@ -30,7 +30,19 @@ import {
   type BashCommandLists,
   type BashDecision,
 } from './engine';
-import { scanBashCommand, type ScannedSubCommand, type ScannedWord } from './scan';
+import { scanBashCommand, type ScannedWord } from './scan';
+import {
+  DIRECTORY_VARIABLE_MENTION,
+  enterSubCommand,
+  isAbsoluteShellPath,
+  leaveSubCommand,
+  plainLiteral,
+  startDirectories,
+  unique,
+  wordContextFor,
+  wordValue,
+  type DirectoryWalkOptions,
+} from './shell-directories';
 import {
   checkBashSecretLocations,
   describeSecretLocationReason,
@@ -59,118 +71,6 @@ export interface BashZoneDecision {
 /** Redirection targets that touch no file on disk. */
 const HARMLESS_TARGETS: ReadonlySet<string> = new Set(['/dev/null', '/dev/stdout', '/dev/stderr']);
 
-/** More possible directories than this and the check stops guessing. */
-const MAX_POSSIBLE_DIRECTORIES = 8;
-
-/**
- * The command mentions HOME, PWD, OLDPWD or CDPATH as a bare name (not as
- * `$HOME` / `${HOME}`): it may assign them (`HOME=/etc`, `export HOME`,
- * `read HOME`), after which `~`, `$HOME`, `$PWD` and a relative `cd` no longer
- * mean what they normally do.
- */
-const DIRECTORY_VARIABLE_MENTION = /(^|[^A-Za-z0-9_${])(HOME|PWD|OLDPWD|CDPATH)(?![A-Za-z0-9_])/;
-
-interface WordContext {
-  home: string;
-  /** False when the command may have changed HOME / PWD itself. */
-  variablesReliable: boolean;
-  /** The single directory the shell is certainly in, when there is exactly one. */
-  currentDirectory: string | null;
-}
-
-/** The literal value of a word, or null when it cannot be known from the text. */
-function wordValue(word: ScannedWord, ctx: WordContext): string | null {
-  let out = '';
-  for (const segment of word.segments) {
-    switch (segment.kind) {
-      case 'literal':
-        out += segment.text;
-        break;
-      case 'tilde':
-        if (!ctx.variablesReliable) return null;
-        out += ctx.home;
-        break;
-      case 'variable':
-        if (!ctx.variablesReliable) return null;
-        if (segment.name === 'HOME') out += ctx.home;
-        else if (segment.name === 'PWD' && ctx.currentDirectory !== null) {
-          out += ctx.currentDirectory;
-        } else return null;
-        break;
-      default:
-        return null;
-    }
-  }
-  return out;
-}
-
-/** The word exactly as a plain literal, or null when any part of it is not literal. */
-function plainLiteral(word: ScannedWord): string | null {
-  let out = '';
-  for (const segment of word.segments) {
-    if (segment.kind !== 'literal') return null;
-    out += segment.text;
-  }
-  return out;
-}
-
-function isAbsoluteShellPath(text: string, platform: NodeJS.Platform): boolean {
-  if (text.startsWith('/')) return true;
-  return platform === 'win32' && (/^[A-Za-z]:[\\/]/.test(text) || text.startsWith('\\\\'));
-}
-
-type DirectoryChange = 'none' | 'unknown' | { operand: string | null };
-
-/**
- * What a sub-command does to the shell's working directory.
- *
- *   - `{ operand }` — the plain form `cd [-L|-P] [dir]`; null operand = home.
- *   - 'unknown'     — it may change directory in a way that cannot be followed.
- *   - 'none'        — it does not change directory.
- */
-function readDirectoryChange(sub: ScannedSubCommand, ctx: WordContext): DirectoryChange {
-  if (sub.words.length === 0) return 'none';
-  const literals = sub.words.map(plainLiteral);
-  const first = sub.words[0];
-
-  // A command name built from a variable or expansion could be anything, `cd` included.
-  if (first.segments.some((s) => s.kind === 'variable' || s.kind === 'dynamic')) return 'unknown';
-
-  const name = literals[0];
-  if (name === 'eval' || name === 'source' || name === '.') return 'unknown';
-
-  const mentionsDirectoryCommand = literals.some(
-    (text) => text === 'cd' || text === 'pushd' || text === 'popd'
-  );
-  if (!mentionsDirectoryCommand) return 'none';
-  if (name !== 'cd') return 'unknown';
-
-  // Plain `cd`: skip options, then expect at most one operand.
-  let index = 1;
-  while (index < sub.words.length) {
-    const option = literals[index];
-    if (option === '--') {
-      index += 1;
-      break;
-    }
-    if (option !== null && /^-[LPe@]+$/.test(option)) {
-      index += 1;
-      continue;
-    }
-    break;
-  }
-  const operands = sub.words.slice(index);
-  if (operands.length === 0) return ctx.variablesReliable ? { operand: null } : 'unknown';
-  if (operands.length > 1) return 'unknown';
-  const operand = wordValue(operands[0], ctx);
-  if (operand === null || operand === '' || operand === '-') return 'unknown';
-  return { operand };
-}
-
-function unique(values: string[]): string[] {
-  return Array.from(new Set(values));
-}
-
 // ---------------------------------------------------------------------------
 // The check
 // ---------------------------------------------------------------------------
@@ -195,10 +95,9 @@ export function checkBashWriteZone(command: string, ctx: WriteZoneContext): Bash
   // A CDPATH in the environment can send a relative `cd` somewhere else.
   const cdPathSet = Boolean(process.env.CDPATH);
 
-  // Directories the shell may be in when the current sub-command runs; null = unknown.
-  let possible: string[] | null = ctx.cwd ? [ctx.cwd] : null;
-  // Every directory reached since the last point where a `cd` was certain to have run.
-  let reached: string[] | null = possible ? [...possible] : null;
+  const walk: DirectoryWalkOptions = { home, variablesReliable, platform, cdPathSet };
+  // Where the shell may be at each sub-command; `possible` null = unknown.
+  const directories = startDirectories(ctx.cwd);
 
   const undetermined = (detail: string): BashZoneReason => ({
     kind: 'write-undetermined',
@@ -207,12 +106,8 @@ export function checkBashWriteZone(command: string, ctx: WriteZoneContext): Bash
 
   const checkTarget = (word: ScannedWord | null, shown: string): BashZoneReason | null => {
     if (word === null) return undetermined(`${shown} has no target`);
-    const wordCtx: WordContext = {
-      home,
-      variablesReliable,
-      currentDirectory: possible !== null && possible.length === 1 ? possible[0] : null,
-    };
-    const text = wordValue(word, wordCtx);
+    const possible = directories.possible;
+    const text = wordValue(word, wordContextFor(directories, walk));
     if (text === null || text === '') return undetermined(shown);
     if (HARMLESS_TARGETS.has(text)) return null;
 
@@ -243,11 +138,7 @@ export function checkBashWriteZone(command: string, ctx: WriteZoneContext): Bash
   };
 
   for (const sub of scan.subCommands) {
-    // Only `&&` guarantees that an earlier `cd` in the chain succeeded. After
-    // any other join the shell may be in any directory reached so far.
-    if (sub.joinedBy !== 'start' && sub.joinedBy !== '&&') {
-      possible = reached === null ? null : [...reached];
-    }
+    enterSubCommand(directories, sub);
 
     // 1. Output redirections.
     for (const redirect of sub.redirects) {
@@ -274,45 +165,7 @@ export function checkBashWriteZone(command: string, ctx: WriteZoneContext): Bash
     }
 
     // 3. The effect of this sub-command on the working directory.
-    const wordCtx: WordContext = {
-      home,
-      variablesReliable,
-      currentDirectory: possible !== null && possible.length === 1 ? possible[0] : null,
-    };
-    const change = readDirectoryChange(sub, wordCtx);
-    if (change === 'unknown') {
-      possible = null;
-      reached = null;
-    } else if (change !== 'none' && possible !== null) {
-      const operand = change.operand;
-      const relativeViaCdPath =
-        operand !== null &&
-        cdPathSet &&
-        !isAbsoluteShellPath(operand, platform) &&
-        !/^\.\.?(\/|$)/.test(operand);
-      // Same Git Bash limit as for targets: `cd /tmp` on Windows cannot be followed.
-      const unmappedOnWindows =
-        operand !== null &&
-        platform === 'win32' &&
-        operand.startsWith('/') &&
-        normalizeWindowsShellPath(operand) === operand;
-      if (relativeViaCdPath || unmappedOnWindows) {
-        possible = null;
-        reached = null;
-      } else {
-        const next = unique(
-          possible.map((base) =>
-            operand === null ? home : resolveShellPath(operand, base, { platform })
-          )
-        );
-        possible = next;
-        reached = reached === null ? null : unique([...reached, ...next]);
-        if (reached !== null && reached.length > MAX_POSSIBLE_DIRECTORIES) {
-          possible = null;
-          reached = null;
-        }
-      }
-    }
+    leaveSubCommand(directories, sub, walk);
   }
 
   return null;

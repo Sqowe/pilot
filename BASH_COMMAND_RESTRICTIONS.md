@@ -625,11 +625,57 @@ of them naming `.env`.
 A scheduled task set to run automatically is blocked at these places rather than
 asked, like any other command that needs approval.
 
+### The app's own data
+
+The app's data folder counts as such a place too: `~/Library/Application Support/sqowe-pilot`
+on macOS, `%APPDATA%\sqowe-pilot` on Windows. It holds the settings with the access keys,
+every chat, and the memory, and the agent has no business reading or changing it
+behind your back. Two sub-folders inside it stay free, because the agent uses them on
+purpose: `default_working_dir` (the workspace of a chat without a folder of its own) and
+`claude` (skills and plugins). Also covered: the memory folder when Settings move it
+elsewhere, and `open-cowork` next to the data folder — the copy an older version of the
+app left behind, with an older settings file — where it exists.
+
+This one is checked for `write` and `edit` as well as for reading, and in one more way:
+a `write` or `edit` whose text names the folder asks too. That is how the case behind it
+went — the agent wrote a script to `/tmp` (a trusted directory) that rewrote the memory
+file, then ran it with `python3` (trusted under `*`), and neither step asked.
+
+| What                         | Recognised by                                                                                                                                                                                                                                               | Asks                                                                                                                         |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `bash`, by path              | Every word, read as the shell reads it, from each directory the shell may be in — following `cd` as the trusted-directories check does — at the place it really leads.                                                                                      | `cd ~/Library/Application\ Support && cat open-cowork/config.json`, `…/./sqowe-pilot/config.json`, `cat innocent/x` (a link) |
+| `bash`, by text              | The folder with its parent (`Application Support/sqowe-pilot`) or both names apart — never the bare name, which is also this repository's package name; paths read with `//`, `/./` and `x/..` resolved. For what the paths cannot show: `python3 -c` code. | `python3 -c "open('…/sqowe-pilot/config.json')"`                                                                             |
+| `read`, `write`, `edit`      | The `path`: where it is named and where it really leads.                                                                                                                                                                                                    | `…/sqowe-pilot/memory/core_memory.json`, a link in the project that leads there                                              |
+| the text of `write` / `edit` | The folder with its parent (`Application Support/sqowe-pilot`), or both names apart, spelled any way — not the bare name, which is also this repository's package name. A path spelled out in it (`/…`, `~/…`) also counts by where it really leads.        | a script containing `"/Users/me/Library/Application Support/sqowe-pilot/memory/core_memory.json"`                            |
+
+Free: `…/sqowe-pilot/default_working_dir/…`, `…/sqowe-pilot/claude/skills/…`, and a
+name that only starts the same way (`sqowe-pilot-dev`) — with these exceptions, because a
+relative path can leave a free sub-folder without naming the data folder again:
+
+- a bash command or a written file that names the data folder at all, a free sub-folder
+  included, asks when it has a `..` anywhere: `cd …/default_working_dir && cat ../config.json`,
+  `os.chdir('…/default_working_dir'); open('../memory/core_memory.json')`;
+- a path into a free sub-folder that really leads elsewhere in the data folder — through a
+  link — asks, in bash as for the tools. A link that leads outside it, as the skills
+  usually are, stays free;
+- `pushd dir`, `builtin cd` and `command cd` are followed like `cd`. When the check cannot
+  follow a step (`cd "$DIR"`, `pushd` with no folder, `popd`, `eval`, `source`), it keeps the
+  directories it had reached and looks above them as well: run from the default workspace,
+  such a command asks; from anywhere, it asks when it names the data folder at all;
+- a word with a part of unknown value (`../"$f"`) is judged by its known start: an absolute
+  start inside the data folder or above it asks, and so does a relative one run from the
+  default workspace.
+
+The old folder and a moved memory folder are recognised by their name with the parent
+only: `open-cowork` alone is also the name of this repository. Standalone `pi` does not
+know the app's folders and does not check them.
+
 ### What it does not see
 
 This is a check of what is named, **not a sandbox**:
 
-- what a program opens on its own (`python3 script.py`);
+- what a program opens on its own (`python3 script.py`) — for the app's data folder,
+  unless the script was written in the same session with the path spelled out;
 - a name built when the command runs (`A=.a; B=ws; cat ~/$A$B/credentials`) or
   reached through a wildcard (`cat ~/.a?s/credentials`);
 - a search that reaches them from above (`find ~ -name credentials`, `grep -r KEY ~`);

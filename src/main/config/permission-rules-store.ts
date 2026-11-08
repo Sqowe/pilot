@@ -39,6 +39,8 @@ import { checkBashWriteZone } from '../../shared/bash-restrictions/write-zone';
 import {
   checkBashSecretLocations,
   checkReadToolSecretLocation,
+  checkToolAppDataPlace,
+  type AppDataPlace,
 } from '../../shared/bash-restrictions/secret-locations';
 import {
   buildWriteZone,
@@ -94,6 +96,24 @@ export function setMcpToolAnnotationsLookup(
   lookup: (fullToolName: string) => McpToolAnnotations | undefined
 ): void {
   mcpToolAnnotationsLookup = lookup;
+}
+
+// ---------------------------------------------------------------------------
+// The app's own data folders
+// ---------------------------------------------------------------------------
+// Settings with the access keys, the chat history, the memory: reading or changing them
+// always asks, like a place where secrets are kept. A lookup rather than a list, read at
+// each decision, so that moving the memory folder in the settings takes effect at once.
+// Unset (tests, a host without app data) means no such places.
+
+let appDataPlacesLookup: (() => readonly AppDataPlace[]) | null = null;
+
+export function setAppDataPlacesLookup(lookup: (() => readonly AppDataPlace[]) | null): void {
+  appDataPlacesLookup = lookup;
+}
+
+function currentAppDataPlaces(): readonly AppDataPlace[] {
+  return appDataPlacesLookup ? appDataPlacesLookup() : [];
 }
 
 /**
@@ -321,9 +341,13 @@ export function decidePermissionDetailed(
       });
       return { action: 'ask', reason: detail.reason };
     }
-    // A place where secrets are kept asks whatever the lists say, and with both
-    // lists empty it still comes before the session memory below.
-    const secretReason = checkBashSecretLocations(cmd);
+    // A place where secrets are kept — the app's own data folders among them — asks
+    // whatever the lists say, and with both lists empty it still comes before the
+    // session memory below.
+    const secretReason = checkBashSecretLocations(cmd, {
+      places: currentAppDataPlaces(),
+      cwd: sessionCwdMap.get(sessionId),
+    });
     if (secretReason) return { action: 'ask', reason: secretReason };
     const zoneContext = writeZoneContextFor(sessionId);
     if (zoneContext) {
@@ -343,6 +367,19 @@ export function decidePermissionDetailed(
     return matchGenericRule(lowered, input) === 'deny'
       ? { action: 'deny' }
       : { action: 'ask', reason: secretRead };
+  }
+
+  // The app's own data folders, for the read family and for `write` / `edit` — by the
+  // path, and by the text a write puts into a file. Before the write zone and the session
+  // memory: neither a trusted directory nor "Allow always" covers them.
+  const appDataReason = checkToolAppDataPlace(lowered, input, {
+    cwd: sessionCwdMap.get(sessionId),
+    places: currentAppDataPlaces(),
+  });
+  if (appDataReason) {
+    return matchGenericRule(lowered, input) === 'deny'
+      ? { action: 'deny' }
+      : { action: 'ask', reason: appDataReason };
   }
 
   // File-writing tools, when trusted directories are configured. Decided
