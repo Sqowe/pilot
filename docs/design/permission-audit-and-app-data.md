@@ -41,11 +41,11 @@ decision (`audit()` catches it).
 hands them over with `setAppDataPlacesLookup()`, read at each decision so a moved memory
 folder counts at once. `pi` passes none.
 
-| Folder                                   | Free inside                     | Named in text by                                 |
-| ---------------------------------------- | ------------------------------- | ------------------------------------------------ |
-| the data folder (`userData`)             | `default_working_dir`, `claude` | `Application Support/sqowe-pilot`, or both apart |
-| the memory folder, if moved              | —                               | its name with its parent, or both apart          |
-| `<appData>/open-cowork`, where it exists | —                               | `Application Support/open-cowork`, or both apart |
+| Folder                                   | Free inside       | Named in text by                                 |
+| ---------------------------------------- | ----------------- | ------------------------------------------------ |
+| the data folder (`userData`)             | `claude` (step 4) | `Application Support/sqowe-pilot`, or both apart |
+| the memory folder, if moved              | —                 | its name with its parent, or both apart          |
+| `<appData>/open-cowork`, where it exists | —                 | `Application Support/open-cowork`, or both apart |
 
 **bash, by path** (`appDataPlaceByPaths`): every word and redirection target, read as the
 shell reads it, is resolved from each directory the shell may be in — following `cd`, and
@@ -91,6 +91,64 @@ entries the 24-entry limit pushes out, only visible ones are named; others are c
 
 Three external reviews; the third approved.
 
+## Step 4 — the default workspace leaves the data folder
+
+`default_working_dir` lay inside the data folder, so in a chat without a folder of its own
+any step the check could not follow, and any word with a variable, asked. The workspace is
+now `<documents>/Sqowe Pilot` (the user chose Documents; macOS asks once for access to it,
+and an app signed only by the linker may lose that grant on an update).
+
+`moveDefaultWorkspace()` (`src/main/migration/move-default-workspace.ts`, no electron) runs
+in `initializeDefaultWorkingDir()`, before the sessions database and the memory open. A
+journal at `<userData>/.default-workspace-moved.json` (`moving` → `moved` → `done`) drives
+it, so a stop at any point resumes instead of guessing:
+
+1. **moving** — only when the target is absent or empty (a folder that already holds files
+   is the user's own and is never written into). A rename; across volumes a copy into
+   `<target>.partial` and one rename of that onto the target. A resume counts the move as
+   done only on proof: the source gone and the target a folder, or the target carrying the
+   mark this move wrote into its copy before putting it in place (recorded in the journal;
+   removed after `done`); a target holding anything else is left alone;
+2. **moved** — the target is the workspace from here, whatever fails. Merge in what is
+   still at the source (an old version may have brought it back) and
+   `<appData>/open-cowork/default_working_dir` (copied, never removed; a file in both with
+   other content keeps the moved version, the older one goes beside it as
+   `name.from-open-cowork.ext`); rewrite both old paths wherever they were stored —
+   `sessions.cwd` and `mounted_paths`, `scheduled_tasks.cwd`, `memory_sessions` /
+   `memory_chunks.source_workspace` (and the label), `session_state.json`, and
+   `core_memory.json` (`sourceWorkspaces`, and the hash of an entry pinned to an old
+   workspace; two such entries meeting under one key are both kept) — each database in one
+   transaction, each JSON file through a temporary file after a `.before-workspace-move` copy;
+3. **done** — and only then is a source still there renamed aside to
+   `default_working_dir.moved-to-documents`. It is never deleted.
+
+The journal records the folders, and a resume uses them. The copy across volumes goes to a
+new `<target>.partial` named in the journal before it is made — the only folder the move
+ever removes. When the folder that was the workspace is brought back in (an old version
+recreated it), a newer file keeps its name and the target's older one goes beside it; for
+the older workspace the target's file keeps the name. A file that cannot be brought in is
+recorded and tried again at the next start, and the paths are rewritten regardless. After
+`done`, a start only looks again when the old folder is back or the older one changed (by
+modification time, without reading files). Absolute links into an old folder are pointed at the target, each
+replaced by one rename over it so it is never missing; a link counts as the same whether it
+reads the old or the new text. A finished move whose workspace went missing is not restored on its own (a restore that
+could be interrupted, or point at a partial copy, cost more than it saved): an empty folder
+takes its place and the start-up log names the copy set aside — the first one, which the
+journal records once and keeps. The journal also records whether there was a source at all,
+so that its absence proves a move only when there was one. A failure before the files are in place keeps the old folder as the workspace (and then
+`default_working_dir` stays free in the permission check); one after leaves `moved` for the
+next start. Nothing in it throws out of start-up.
+
+Nine external reviews over two cycles, none approving: each found a further crash window
+or recovery case (deleting a copy that was not ours, inferring a finished move, restoring
+from the wrong folder); all were fixed with tests, and the automatic restore of a missing
+workspace was dropped instead of being patched again. Saved without a tenth review, at the
+user's choice.
+
+On the author's install the two old folders had drifted apart (about 150 files in one only,
+one in both), 23 of 28 such sessions pointed at the pre-rename one, and the memory used both
+paths.
+
 ## Still open
 
 - From the third review of step 3, not blocking: `memory_forget` matches the stored key, not
@@ -100,10 +158,6 @@ Three external reviews; the third approved.
   written in two places; keys echoed in tool results are not put on one line.
 - From the third review of step 1, not blocking: strip bidi controls (U+202A–U+202E,
   U+2066–U+2069) in audit lines; write an `AUDIT` line when a malformed answer closes a prompt.
-
-- `default_working_dir` lies inside the data folder, so in a chat without a folder of its own
-  any step the check cannot follow, and any word with a variable, asks. Planned: move the
-  default workspace out of the data folder.
 
 - Only isolation by the operating system stops a program from opening a file on its own.
 - After `memory_forget`, the next automatic extraction reads the same conversation and

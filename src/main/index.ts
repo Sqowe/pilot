@@ -79,6 +79,7 @@ import {
   forgetSessionPermissions,
 } from './config/permission-rules-store';
 import { buildAppDataPlaces } from '../shared/bash-restrictions/secret-locations';
+import { moveDefaultWorkspace } from './migration/move-default-workspace';
 import { applyPermissionRules } from './config/permission-rules-service';
 import { mcpConfigStore } from './mcp/mcp-config-store';
 import {
@@ -665,22 +666,67 @@ function createWindow() {
 }
 
 /**
- * Initialize default working directory
- * This is always the app's default_working_dir in userData - it never changes
- * Each session can have its own cwd that differs from this default
+ * Initialize the default working directory — the workspace of chats without a folder of
+ * their own. Each session can have its own cwd that differs from this default.
+ *
+ * It is `<documents>/Sqowe Pilot`. Until 1.6.x it was `<userData>/default_working_dir`,
+ * inside the folder the permission gate treats as a place where secrets are kept; the first
+ * start moves it, merges in the pre-rename `<appData>/open-cowork/default_working_dir`, and
+ * rewrites the paths stored under them (src/main/migration/move-default-workspace.ts). Must
+ * run before the sessions database and the memory open. If the move cannot be done, the
+ * old folder stays the default.
  */
 function initializeDefaultWorkingDir(): string {
-  // Create default working directory in user data path (this is the permanent global default)
   const userDataPath = app.getPath('userData');
-  const defaultDir = join(userDataPath, 'default_working_dir');
-
-  if (!fs.existsSync(defaultDir)) {
-    fs.mkdirSync(defaultDir, { recursive: true });
-    log('[App] Created default working directory:', defaultDir);
+  const oldDefault = join(userDataPath, 'default_working_dir');
+  const targetDefault = join(app.getPath('documents'), 'Sqowe Pilot');
+  const markerPath = join(userDataPath, '.default-workspace-moved.json');
+  let moved: ReturnType<typeof moveDefaultWorkspace>;
+  try {
+    moved = moveDefaultWorkspace({
+      currentDir: oldDefault,
+      olderDirs: [join(app.getPath('appData'), 'open-cowork', 'default_working_dir')],
+      targetDir: targetDefault,
+      markerPath,
+      sessionsDbPath: join(userDataPath, 'data', 'cowork.db'),
+      memoryRoot: getMemoryStorageRoot(),
+    });
+  } catch (error) {
+    // It returns its failures; this only guards start-up against the unforeseen. Once the
+    // files are at the new folder (the journal at `moved` or `done`) the stored paths may name
+    // it: stay there. Before that the old folder still holds them.
+    let begun = false;
+    try {
+      const phase = (JSON.parse(fs.readFileSync(markerPath, 'utf8')) as { phase?: unknown }).phase;
+      begun = phase === 'moved' || phase === 'done';
+    } catch {
+      begun = false;
+    }
+    const dir = begun ? targetDefault : oldDefault;
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch {
+      // Reported below; start-up goes on.
+    }
+    moved = {
+      outcome: begun ? 'moved' : 'kept-old',
+      dir,
+      keptAside: [],
+      rewritten: {},
+      error: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (moved.outcome === 'moved') {
+    log('[App] Moved the default working directory to', moved.dir, {
+      rewritten: moved.rewritten,
+      keptAside: moved.keptAside,
+    });
+  }
+  if (moved.error) {
+    logWarn('[App] Default working directory:', moved.error);
   }
 
-  currentWorkingDir = defaultDir;
-
+  currentWorkingDir = moved.dir;
   log('[App] Global default working directory:', currentWorkingDir);
   return currentWorkingDir;
 }
@@ -1005,18 +1051,23 @@ app
     setProtectedWriteFiles([configStore.getPath()]);
     // The app's own data — the settings with the access keys, the chats, the memory —
     // asks before any read or change, like a place where secrets are kept. The agent
-    // still uses two sub-folders on purpose: the default workspace and the skills and
-    // plugins under `claude/`. The other folders: the memory folder when the settings
+    // still uses the skills and plugins under `claude/` on purpose. The other folders: the memory folder when the settings
     // move it, and the pre-rename copy `open-cowork` (src/main/migration/bootstrap.ts),
     // which keeps an older settings file — only where it exists: the app never creates it,
     // and its name is also this repository's. The memory folder is read at each decision.
     const appDataDir = app.getPath('userData');
     const legacyDataDir = join(app.getPath('appData'), 'open-cowork');
     const legacyDirs = fs.existsSync(legacyDataDir) ? [legacyDataDir] : [];
+    // The default workspace is free inside the data folder only while it still lies there —
+    // when moving it out failed (initializeDefaultWorkingDir, read at each decision).
+    const defaultWorkspaceInDataDir = () =>
+      currentWorkingDir !== null && currentWorkingDir === join(appDataDir, 'default_working_dir');
     setAppDataPlacesLookup(() =>
       buildAppDataPlaces({
         dataDir: appDataDir,
-        allowedInDataDir: ['default_working_dir', 'claude'],
+        allowedInDataDir: defaultWorkspaceInDataDir()
+          ? ['default_working_dir', 'claude']
+          : ['claude'],
         otherDirs: [getMemoryStorageRoot(), ...legacyDirs],
       })
     );

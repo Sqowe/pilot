@@ -207,14 +207,22 @@ Each chat session stores its own `cwd` in the SQLite database. The flow:
 
 ### The Global Default
 
-At app startup, `initializeDefaultWorkingDir()` creates:
+At app startup, `initializeDefaultWorkingDir()` sets up:
 
 ```
-/Users/<user>/Library/Application Support/open-cowork/default_working_dir
+~/Documents/Sqowe Pilot        (Windows: Documents\Sqowe Pilot)
 ```
 
-This is the **permanent global fallback**. It never changes after initialization.
+This is the **global fallback**. It never changes after initialization.
 New sessions created without selecting a folder get this path as their cwd.
+
+Until 1.6.x it was `<userData>/default_working_dir` (and before the rename,
+`.../Application Support/open-cowork/default_working_dir`). The first start of a newer
+version moves it out of the data folder, merges the pre-rename one in, and rewrites the
+workspace stored with the memory — `memory_sessions` / `memory_chunks.source_workspace`,
+`session_state.json`, the `sourceWorkspaces` and pinned-entry hashes of
+`core_memory.json` — so the memory of those chats stays in one bucket
+(`src/main/migration/move-default-workspace.ts`).
 
 ### How Memory Uses the Workspace Key
 
@@ -243,11 +251,11 @@ const sourceWorkspace = normalizeWorkspaceKey(session.cwd);
 
 ### Memory Scoping Behavior
 
-| Scenario                                | Workspace Key                                             | Memory Isolation                       |
-| --------------------------------------- | --------------------------------------------------------- | -------------------------------------- |
-| Chat with cwd `/Users/me/src/project-a` | `/Users/me/src/project-a`                                 | Memories scoped to project-a           |
-| Chat with cwd `/Users/me/src/project-b` | `/Users/me/src/project-b`                                 | Memories scoped to project-b           |
-| Chat with no folder selected            | `.../Application Support/open-cowork/default_working_dir` | All "homeless" chats share this bucket |
+| Scenario                                | Workspace Key             | Memory Isolation                       |
+| --------------------------------------- | ------------------------- | -------------------------------------- |
+| Chat with cwd `/Users/me/src/project-a` | `/Users/me/src/project-a` | Memories scoped to project-a           |
+| Chat with cwd `/Users/me/src/project-b` | `/Users/me/src/project-b` | Memories scoped to project-b           |
+| Chat with no folder selected            | `~/Documents/Sqowe Pilot` | All "homeless" chats share this bucket |
 
 ### Memory Search Scoping
 
@@ -298,7 +306,7 @@ the model explicit control over what past context it retrieves.
 1. **Always select a project folder** when starting a new chat if you want
    proper memory isolation per project.
 
-2. Sessions created with the `default_working_dir` path get their memories
+2. Sessions created in the default workspace (`~/Documents/Sqowe Pilot`) get their memories
    grouped together — this is rarely useful since it mixes unrelated conversations.
 
 3. The "Current workspace" on the Memory settings page reflects whichever

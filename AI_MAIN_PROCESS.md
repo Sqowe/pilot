@@ -492,8 +492,11 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   (`setProtectedWriteFiles`). Design: `docs/design/trusted-directories.md`.
 - **The app's own data folders are places where secrets are kept**
   (`setAppDataPlacesLookup`, `buildAppDataPlaces` in `secret-locations.ts`): the data
-  folder minus `default_working_dir` and `claude/`, a moved memory folder, and the
-  pre-rename `open-cowork` copy. Bash asks by path — every word resolved from each directory
+  folder minus `claude/` (and minus `default_working_dir` only where moving the default
+  workspace out failed), a moved memory folder, and the pre-rename `open-cowork` copy.
+  The default workspace is `<documents>/Sqowe Pilot`, outside the data folder;
+  `src/main/migration/move-default-workspace.ts` moves an old one there once, before the
+  databases open. Bash asks by path — every word resolved from each directory
   the shell may be in, following `cd` through `shell-directories.ts` as the write zone does —
   and by text; the read family and `write` / `edit` ask by path, and `write` / `edit` also by
   the text they put into a file. Decided before trusted directories and session memory. A new sub-folder the

@@ -630,9 +630,12 @@ asked, like any other command that needs approval.
 The app's data folder counts as such a place too: `~/Library/Application Support/sqowe-pilot`
 on macOS, `%APPDATA%\sqowe-pilot` on Windows. It holds the settings with the access keys,
 every chat, and the memory, and the agent has no business reading or changing it
-behind your back. Two sub-folders inside it stay free, because the agent uses them on
-purpose: `default_working_dir` (the workspace of a chat without a folder of its own) and
-`claude` (skills and plugins). Also covered: the memory folder when Settings move it
+behind your back. One sub-folder inside it stays free, because the agent uses it on
+purpose: `claude` (skills and plugins). The workspace of a chat without a folder of its own
+is outside it, at `~/Documents/Sqowe Pilot`: it used to be `default_working_dir` inside the
+data folder, and the first start of a new version moves it (with its files, and the paths
+the app stored for it). Only where that move failed does `default_working_dir` stay the
+workspace, and then it is free too. Also covered: the memory folder when Settings move it
 elsewhere, and `open-cowork` next to the data folder — the copy an older version of the
 app left behind, with an older settings file — where it exists.
 
@@ -648,9 +651,10 @@ file, then ran it with `python3` (trusted under `*`), and neither step asked.
 | `read`, `write`, `edit`      | The `path`: where it is named and where it really leads.                                                                                                                                                                                                    | `…/sqowe-pilot/memory/core_memory.json`, a link in the project that leads there                                              |
 | the text of `write` / `edit` | The folder with its parent (`Application Support/sqowe-pilot`), or both names apart, spelled any way — not the bare name, which is also this repository's package name. A path spelled out in it (`/…`, `~/…`) also counts by where it really leads.        | a script containing `"/Users/me/Library/Application Support/sqowe-pilot/memory/core_memory.json"`                            |
 
-Free: `…/sqowe-pilot/default_working_dir/…`, `…/sqowe-pilot/claude/skills/…`, and a
-name that only starts the same way (`sqowe-pilot-dev`) — with these exceptions, because a
-relative path can leave a free sub-folder without naming the data folder again:
+Free: `…/sqowe-pilot/claude/skills/…` (and `…/default_working_dir/…` where it is still the
+workspace), and a name that only starts the same way (`sqowe-pilot-dev`) — with these
+exceptions, because a relative path can leave a free sub-folder without naming the data
+folder again:
 
 - a bash command or a written file that names the data folder at all, a free sub-folder
   included, asks when it has a `..` anywhere: `cd …/default_working_dir && cat ../config.json`,
@@ -660,11 +664,11 @@ relative path can leave a free sub-folder without naming the data folder again:
   usually are, stays free;
 - `pushd dir`, `builtin cd` and `command cd` are followed like `cd`. When the check cannot
   follow a step (`cd "$DIR"`, `pushd` with no folder, `popd`, `eval`, `source`), it keeps the
-  directories it had reached and looks above them as well: run from the default workspace,
+  directories it had reached and looks above them as well: run from inside the data folder,
   such a command asks; from anywhere, it asks when it names the data folder at all;
 - a word with a part of unknown value (`../"$f"`) is judged by its known start: an absolute
-  start inside the data folder or above it asks, and so does a relative one run from the
-  default workspace.
+  start inside the data folder or above it asks, and so does a relative one run from inside
+  it.
 
 The old folder and a moved memory folder are recognised by their name with the parent
 only: `open-cowork` alone is also the name of this repository. Standalone `pi` does not
