@@ -61,7 +61,12 @@ const MAX_LOG_ARRAY_ITEMS = 20;
 
 // Developer logs enabled flag (can be toggled by user)
 let devLogsEnabled = true;
-const ALWAYS_PERSIST_LOG_LEVELS = new Set(['WARN', 'ERROR']);
+/**
+ * Levels written to the log file whatever the detailed-log setting says. `AUDIT` records a
+ * security decision — a permission prompt and the answer to it — so that a prompt can be
+ * traced afterwards on any install, not only where detailed logs are on.
+ */
+const ALWAYS_PERSIST_LOG_LEVELS = new Set(['WARN', 'ERROR', 'AUDIT']);
 
 function clearLogStreamState(): void {
   logStream = null;
@@ -407,6 +412,15 @@ export function logWarn(...args: unknown[]): void {
 export function logError(...args: unknown[]): void {
   safeConsoleError(`[${getTimestamp()}]`, ...args);
   writeToFile('ERROR', ...args);
+}
+
+/**
+ * Log a security decision: a permission prompt, the answer to it, a call blocked by a rule.
+ * Written to the log file even with detailed logs off (see `ALWAYS_PERSIST_LOG_LEVELS`).
+ */
+export function logAudit(...args: unknown[]): void {
+  safeConsoleLog(`[${getTimestamp()}]`, ...args);
+  writeToFile('AUDIT', ...args);
 }
 
 // ── Context-aware logging — reads sessionId/traceId from AsyncLocalStorage ──

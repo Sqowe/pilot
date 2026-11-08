@@ -12,8 +12,15 @@ const rules = vi.hoisted(() => ({
   rememberAlwaysAllow: vi.fn(),
 }));
 
+const logger = vi.hoisted(() => ({
+  log: vi.fn(),
+  logWarn: vi.fn(),
+  logError: vi.fn(),
+  logAudit: vi.fn(),
+}));
+
 vi.mock('../../main/config/permission-rules-store', () => rules);
-vi.mock('../../main/utils/logger', () => ({ log: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
+vi.mock('../../main/utils/logger', () => logger);
 
 import {
   createPermissionGate,
@@ -303,6 +310,164 @@ describe('counting open dialogs', () => {
     await pending;
     expect(deps.waitState.get(SESSION)).toEqual({ runId: 'run-2', count: 1 });
     expect(deps.restartActivityTimeout).not.toHaveBeenCalled();
+  });
+});
+
+describe('the audit log', () => {
+  const audit = () => logger.logAudit.mock.calls.map((args) => String(args[0]));
+
+  it('records the prompt with its reason, then the answer and how long it took', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({
+      action: 'ask',
+      reason: { kind: 'denied', pattern: 'rm', subCommand: 'rm notes.bak' },
+    });
+    await createPermissionGate(makeDeps())(call('bash', { command: 'rm notes.bak' }, 'call_7'));
+    expect(audit()).toEqual([
+      '[Permission] bash call_7 in session session-1: asking — matches the denied pattern "rm"',
+      expect.stringMatching(
+        /^\[Permission\] bash call_7 in session session-1: answer allow after \d+ ms$/
+      ),
+    ]);
+  });
+
+  it('records each kind of answer, without the suggestion text that may come with a deny', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({ action: 'ask' });
+    for (const result of ['allow_always', 'deny', 'deny_with_suggestion'] as const) {
+      logger.logAudit.mockClear();
+      const deps = makeDeps({
+        requestPermission: vi.fn<RequestPermission>(async () => ({
+          result,
+          suggestion: 'use the staging database',
+        })),
+      });
+      await createPermissionGate(deps)(call('bash', {}, 'call_8'));
+      expect(audit()[1]).toMatch(new RegExp(`: answer ${result} after \\d+ ms$`));
+      expect(audit().join('\n')).not.toContain('staging');
+    }
+  });
+
+  it('records a prompt nobody answered in time as such, not as a "Deny" click', async () => {
+    const deps = makeDeps({
+      requestPermission: vi.fn<RequestPermission>(async () => ({
+        result: 'deny',
+        timedOut: true,
+      })),
+    });
+    const result = await createPermissionGate(deps)(call('bash', {}, 'call_t'));
+    expect(audit()[1]).toMatch(
+      /^\[Permission\] bash call_t in session session-1: no answer within \d+ ms, denied$/
+    );
+    expect(audit().join('\n')).not.toContain('answer deny');
+    // Nor is the model told the user refused: it would pass that on to them.
+    const { block, reason } = result as { block: boolean; reason: string };
+    expect(block).toBe(true);
+    expect(reason).toContain('got no answer before the timeout');
+    expect(reason).toContain('The user did not deny it');
+    expect(reason).not.toContain('User denied');
+    expect(deps.next).not.toHaveBeenCalled();
+  });
+
+  it('treats a timeout flag on anything but a deny as an ordinary answer', async () => {
+    const deps = makeDeps({
+      requestPermission: vi.fn(async () => ({
+        result: 'allow',
+        timedOut: true,
+      })) as unknown as RequestPermission,
+    });
+    await createPermissionGate(deps)(call('bash', {}, 'call_u'));
+    expect(audit()[1]).toMatch(/: answer allow after \d+ ms$/);
+    expect(deps.next).toHaveBeenCalled();
+  });
+
+  it('decides the same when writing the audit line fails', async () => {
+    logger.logAudit.mockImplementation(() => {
+      throw new Error('disk full');
+    });
+    try {
+      const allowed = makeDeps();
+      expect(await createPermissionGate(allowed)(call('bash'))).toBeUndefined();
+      expect(allowed.next).toHaveBeenCalled();
+
+      rules.decidePermissionDetailed.mockReturnValue({ action: 'deny' });
+      const denied = makeDeps();
+      expect(await createPermissionGate(denied)(call('bash'))).toMatchObject({ block: true });
+      expect(denied.next).not.toHaveBeenCalled();
+    } finally {
+      logger.logAudit.mockReset();
+    }
+  });
+
+  it('writes one line per decision, whatever line breaks the call carries', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({
+      action: 'ask',
+      reason: {
+        kind: 'secret-location',
+        location: '/x\n[2026-11-07 19:09:11.962] [AUDIT] [Permission] bash call_1: answer deny',
+      },
+    });
+    await createPermissionGate(makeDeps())(call('re\u2028ad', {}, 'call_\r\n2'));
+    expect(audit()).toHaveLength(2);
+    for (const line of audit()) expect(line).not.toMatch(/[\r\n\u2028]/);
+    expect(audit()[0]).toBe(
+      '[Permission] re ad call_ 2 in session session-1: asking — touches a place where secrets are kept: ' +
+        '/x [2026-11-07 19:09:11.962] [AUDIT] [Permission] bash call_1: answer deny'
+    );
+  });
+
+  it('caps a long reason', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({
+      action: 'ask',
+      reason: { kind: 'write-outside', path: `/${'a'.repeat(1000)}` },
+    });
+    await createPermissionGate(makeDeps())(call('write', {}, 'call_l'));
+    expect(audit()[0].length).toBeLessThan(400);
+    expect(audit()[0].endsWith('…')).toBe(true);
+  });
+
+  it('keeps the command out of the log beyond what the dialog shows', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({
+      action: 'ask',
+      reason: { kind: 'not-trusted', subCommand: 'deploy --target prod\nexport TOKEN=s3cr3t' },
+    });
+    await createPermissionGate(makeDeps())(call('bash', {}, 'call_9'));
+    expect(audit()[0]).toBe(
+      '[Permission] bash call_9 in session session-1: asking — not in the trusted list: deploy --target prod'
+    );
+    expect(audit().join('\n')).not.toContain('s3cr3t');
+  });
+
+  it('says so when the prompt has no reason, or one of unknown shape', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({ action: 'ask' });
+    await createPermissionGate(makeDeps())(call('write', {}, 'call_a'));
+    rules.decidePermissionDetailed.mockReturnValue({ action: 'ask', reason: 'not-trusted' });
+    await createPermissionGate(makeDeps())(call('write', {}, 'call_b'));
+    expect(audit()).toContain(
+      '[Permission] write call_a in session session-1: asking — no specific reason'
+    );
+    expect(audit()).toContain(
+      '[Permission] write call_b in session session-1: asking — a reason of unknown shape'
+    );
+  });
+
+  it('records a call denied by a rule and one blocked in autonomous mode, neither asked', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({ action: 'deny' });
+    await createPermissionGate(makeDeps())(call('bash', {}, 'call_c'));
+    rules.decidePermissionDetailed.mockReturnValue({
+      action: 'ask',
+      reason: { kind: 'secret-location', location: '.aws' },
+    });
+    rules.isSessionAutonomous.mockReturnValue(true);
+    await createPermissionGate(makeDeps())(call('bash', {}, 'call_d'));
+    expect(audit()).toEqual([
+      '[Permission] bash call_c in session session-1: denied by a permission rule',
+      '[Permission] bash call_d in session session-1: blocked in autonomous mode — touches a place where secrets are kept: .aws',
+    ]);
+  });
+
+  it('writes nothing for a call the rules allow', async () => {
+    rules.decidePermissionDetailed.mockReturnValue({ action: 'allow' });
+    await createPermissionGate(makeDeps())(call('bash'));
+    expect(logger.logAudit).not.toHaveBeenCalled();
   });
 });
 

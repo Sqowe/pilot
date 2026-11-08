@@ -1666,7 +1666,8 @@ export class SessionManager {
       if (timeoutSeconds > 0) {
         timeoutId = setTimeout(() => {
           this.pendingPermissions.delete(toolUseId);
-          resolve({ result: 'deny' });
+          // `timedOut` lets the permission gate log this as "no answer", not as a "Deny" click.
+          resolve({ result: 'deny', timedOut: true });
           this.sendToRenderer({ type: 'permission.dismiss', payload: { toolUseId } });
         }, timeoutSeconds * 1000);
       }

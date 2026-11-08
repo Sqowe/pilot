@@ -14,6 +14,11 @@
  *     on any malformed or failed answer (fail closed);
  *  4. on allow, hand the call to `next` — the hook pi had installed.
  *
+ * Every prompt, its answer and every block by a rule are written to the log at the `AUDIT`
+ * level, which is kept even with detailed logs off: the dialog itself leaves no other trace,
+ * so without these lines a prompt answered "allow" cannot be told from a call that never
+ * asked. The lines name the call id (the trace step's id) and the reason, not the command.
+ *
  * `installPermissionGate` puts it in place of pi's `agent.beforeToolCall` — the one private
  * reach-around left (AI_MAIN_PROCESS.md §1). Calls a tool makes through `ctx.executeTool()`
  * do not pass it — docs/design/permission-gate-tool-call-event.md.
@@ -30,7 +35,8 @@ import {
   rememberAlwaysAllow,
 } from '../config/permission-rules-store';
 import type { PermissionAskReason } from '../../shared/permission-reason';
-import { log, logError, logWarn } from '../utils/logger';
+import { describeBashReason } from '../../shared/bash-restrictions/write-zone';
+import { logAudit, logError, logWarn } from '../utils/logger';
 import {
   type AgentLike,
   type BeforeToolCallHook,
@@ -49,7 +55,7 @@ export type RequestPermission = (
   toolName: string,
   input: Record<string, unknown>,
   reason?: PermissionAskReason
-) => Promise<{ result: PermissionAnswer; suggestion?: string }>;
+) => Promise<{ result: PermissionAnswer; suggestion?: string; timedOut?: true }>;
 
 export interface PermissionGateDeps {
   sessionId: string;
@@ -91,6 +97,45 @@ function safeStringify(value: unknown): string {
   }
 }
 
+/** Line breaks and other control characters, which could start a forged line in the log. */
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHARACTERS = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g;
+
+/**
+ * A value for an audit line: one line, at most `max` characters. The tool name, the call
+ * id and the reason all come from the model's call — a `read` path with a line break in it
+ * must not be able to write a second, made-up line into the log.
+ */
+function oneLine(value: string, max: number): string {
+  const flat = value.replace(CONTROL_CHARACTERS, ' ').trim();
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat;
+}
+
+/**
+ * The reason for a prompt as one line for the audit log — the same words the dialog uses,
+ * which show at most the first 80 characters of a command's first line. A reason of a shape
+ * the gate does not know is logged as such rather than dropped.
+ */
+function describeReasonForLog(reason: PermissionAskReason | undefined): string {
+  if (reason === undefined) return 'no specific reason';
+  const kind = typeof reason === 'object' && reason !== null ? reason.kind : undefined;
+  if (typeof kind !== 'string') return 'a reason of unknown shape';
+  try {
+    return oneLine(describeBashReason(reason), 300);
+  } catch {
+    return oneLine(kind, 60);
+  }
+}
+
+/** Write an audit line. A failure to log never changes the decision it records. */
+function audit(message: string): void {
+  try {
+    logAudit(message);
+  } catch {
+    // The log is a record, not part of the decision: the call is decided as it would be.
+  }
+}
+
 /** The gate for one session; it keeps that session's read-loop guard. */
 export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHook {
   const { sessionId, cwdRef, requestPermission, next, waitState } = deps;
@@ -128,6 +173,10 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
       return next ? next(ctx, signal) : undefined;
     }
 
+    const callId = ctx.toolCall?.id ?? 'unknown';
+    // What the audit lines name the call by: the tool, the trace step's id, and the session —
+    // some providers number calls from zero in every chat, so the id alone is not unique.
+    const auditCall = `${oneLine(toolName, 100)} ${oneLine(callId, 100)} in session ${oneLine(sessionId, 100)}`;
     const { action: decision, reason: askReason } = decidePermissionDetailed(
       sessionId,
       toolName,
@@ -135,7 +184,7 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
     );
 
     if (decision === 'deny') {
-      log(`[ClaudeAgentRunner] Tool '${toolName}' denied by rule`);
+      audit(`[Permission] ${auditCall}: denied by a permission rule`);
       return { block: true, reason: `Tool '${toolName}' is denied by your permission rules.` };
     }
 
@@ -147,8 +196,8 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
             ? ((input as Record<string, unknown>).command as string)
             : null;
         const cmdStr = rawCmd ?? safeStringify(input).slice(0, 200);
-        log(
-          `[ClaudeAgentRunner] Tool '${toolName}' blocked in autonomous mode (session ${sessionId})`
+        audit(
+          `[Permission] ${auditCall}: blocked in autonomous mode — ${describeReasonForLog(askReason)}`
         );
         const blockCallback = getAutonomousBlockCallback();
         if (blockCallback) {
@@ -164,8 +213,10 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
         };
       }
 
-      const toolUseId = `${ctx.toolCall?.id ?? 'unknown'}-perm-${uuidv4().slice(0, 8)}`;
-      let result: { result: PermissionAnswer; suggestion?: string };
+      const toolUseId = `${callId}-perm-${uuidv4().slice(0, 8)}`;
+      audit(`[Permission] ${auditCall}: asking — ${describeReasonForLog(askReason)}`);
+      const askedAt = Date.now();
+      let result: { result: PermissionAnswer; suggestion?: string; timedOut?: true };
       // Capture the current runId BEFORE the try block so it's accessible in finally.
       // This is the generation token used to detect stale completions from cancelled runs.
       const capturedRunId = deps.currentRunId();
@@ -270,8 +321,27 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
         // If runId doesn't match, this is a stale completion — ignore it.
       }
 
+      // The answer, not the suggestion that may come with a deny: that is the user's text.
+      // A prompt nobody answered in time is denied by the session manager; it is logged as
+      // such, so that it cannot be read as a "Deny" click.
+      const waited = Date.now() - askedAt;
+      const timedOut = result.timedOut === true && result.result === 'deny';
+      audit(
+        timedOut
+          ? `[Permission] ${auditCall}: no answer within ${waited} ms, denied`
+          : `[Permission] ${auditCall}: answer ${result.result} after ${waited} ms`
+      );
+
+      if (timedOut) {
+        // Not the user's "Deny": the model must not tell them they refused something they
+        // never saw.
+        return {
+          block: true,
+          reason: `The permission prompt for THIS SPECIFIC invocation of '${toolName}' got no answer before the timeout, so it was not run. The user did not deny it — they may not have seen the prompt. Ask the user before trying it again.`,
+        };
+      }
+
       if (result.result === 'deny') {
-        log(`[ClaudeAgentRunner] Tool '${toolName}' denied by user`);
         return {
           block: true,
           reason: `User denied THIS SPECIFIC invocation of '${toolName}'. The tool '${toolName}' is NOT globally blocked — only this particular call was rejected. You may still use '${toolName}' for other purposes.`,
@@ -279,7 +349,6 @@ export function createPermissionGate(deps: PermissionGateDeps): BeforeToolCallHo
       }
 
       if (result.result === 'deny_with_suggestion') {
-        log(`[ClaudeAgentRunner] Tool '${toolName}' denied by user with suggestion`);
         const suggestion = result.suggestion || '';
         return {
           block: true,

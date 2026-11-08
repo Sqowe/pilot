@@ -28,7 +28,12 @@ vi.mock('../../main/config/permission-rules-store', () => ({
   getAutonomousBlockCallback: vi.fn(() => null),
   rememberAlwaysAllow: vi.fn(),
 }));
-vi.mock('../../main/utils/logger', () => ({ log: vi.fn(), logWarn: vi.fn(), logError: vi.fn() }));
+vi.mock('../../main/utils/logger', () => ({
+  log: vi.fn(),
+  logWarn: vi.fn(),
+  logError: vi.fn(),
+  logAudit: vi.fn(),
+}));
 
 import { installPermissionGate, type RequestPermission } from '../../main/claude/permission-gate';
 import { createPiResourceLoader } from '../../main/claude/pi-resource-loader';

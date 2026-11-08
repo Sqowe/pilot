@@ -580,6 +580,11 @@ export type PermissionResult = 'allow' | 'deny' | 'allow_always' | 'deny_with_su
 export interface PermissionResponse {
   result: PermissionResult;
   suggestion?: string;
+  /**
+   * Set by the main process alone, with `result: 'deny'`, when nobody answered before the
+   * permission timeout — so the audit log can tell it from a "Deny" click.
+   */
+  timedOut?: true;
 }
 
 // Sudo password types

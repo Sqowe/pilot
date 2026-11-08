@@ -14,6 +14,11 @@ describe('shouldPersistLogLevel', () => {
     expect(shouldPersistLogLevel('ERROR', false)).toBe(true);
   });
 
+  it('always preserves audit logs — permission prompts and their answers', () => {
+    expect(shouldPersistLogLevel('AUDIT', true)).toBe(true);
+    expect(shouldPersistLogLevel('AUDIT', false)).toBe(true);
+  });
+
   it('does not initialize a log file when only reading the current path', () => {
     closeLogFile();
     expect(getLogFilePath()).toBeNull();

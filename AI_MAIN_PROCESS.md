@@ -485,6 +485,9 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
   `ask` into `allow`. For `write` / `edit`, inside → `allow` (a user `deny` rule
   still wins), outside → `ask`. The app's own settings file always asks
   (`setProtectedWriteFiles`). Design: `docs/design/trusted-directories.md`.
+- **Every prompt and its answer are logged at the `AUDIT` level** by the gate
+  (`permission-gate.ts`), which is kept even with detailed logs off — the dialog leaves no
+  other trace. Put a value from the tool call into an audit line only through `oneLine()`.
 - MCP tools resolve through `mcp-tool-permissions.ts` (annotations, workspace and
   session policy, recorded approvals).
 - Session-scoped "always allow" is dropped via `forgetSessionPermissions()` on

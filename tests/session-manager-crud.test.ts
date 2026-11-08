@@ -48,6 +48,7 @@ vi.mock('../src/main/mcp/mcp-config-store', () => ({
 }));
 
 import { SessionManager } from '../src/main/session/session-manager';
+import { configStore } from '../src/main/config/config-store';
 
 // Shared minimal DB factory used across tests
 function makeDb(overrides: Partial<DatabaseInstance> = {}): DatabaseInstance {
@@ -108,7 +109,7 @@ describe('SessionManager.listSessions', () => {
         getAll: vi.fn(() => [row]),
         update: vi.fn(),
         delete: vi.fn(),
-      } as any,
+      } as unknown as DatabaseInstance['sessions'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -149,7 +150,7 @@ describe('SessionManager.listSessions', () => {
         getAll: vi.fn(() => [row]),
         update: vi.fn(),
         delete: vi.fn(),
-      } as any,
+      } as unknown as DatabaseInstance['sessions'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -181,7 +182,7 @@ describe('SessionManager.getMessages content normalization', () => {
             execution_time_ms: null,
           },
         ]),
-      } as any,
+      } as unknown as DatabaseInstance['messages'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -208,7 +209,7 @@ describe('SessionManager.getMessages content normalization', () => {
             execution_time_ms: null,
           },
         ]),
-      } as any,
+      } as unknown as DatabaseInstance['messages'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -233,7 +234,7 @@ describe('SessionManager.getMessages content normalization', () => {
             execution_time_ms: null,
           },
         ]),
-      } as any,
+      } as unknown as DatabaseInstance['messages'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -258,7 +259,7 @@ describe('SessionManager.getMessages content normalization', () => {
             execution_time_ms: null,
           },
         ]),
-      } as any,
+      } as unknown as DatabaseInstance['messages'],
     });
 
     const manager = new SessionManager(db, vi.fn());
@@ -291,12 +292,17 @@ describe('SessionManager.handlePermissionResponse', () => {
     const sendToRenderer = vi.fn();
     const manager = new SessionManager(db, sendToRenderer);
 
-    const permissionPromise = manager.requestPermission('s1', 'tool-2', 'bash', { command: 'rm -rf /' });
+    const permissionPromise = manager.requestPermission('s1', 'tool-2', 'bash', {
+      command: 'rm -rf /',
+    });
 
     manager.handlePermissionResponse('tool-2', 'deny_with_suggestion', 'Use the pdf skill instead');
 
     const result = await permissionPromise;
-    expect(result).toEqual({ result: 'deny_with_suggestion', suggestion: 'Use the pdf skill instead' });
+    expect(result).toEqual({
+      result: 'deny_with_suggestion',
+      suggestion: 'Use the pdf skill instead',
+    });
   });
 
   it('returns deny without suggestion when no suggestion is provided', async () => {
@@ -317,6 +323,31 @@ describe('SessionManager.handlePermissionResponse', () => {
     const manager = new SessionManager(db, vi.fn());
     // Should not throw
     expect(() => manager.handlePermissionResponse('nonexistent', 'deny')).not.toThrow();
+  });
+
+  it('denies a prompt nobody answers in time, closes it, and marks the deny as a timeout', async () => {
+    const previous = configStore.get('permissionTimeoutSeconds');
+    vi.useFakeTimers();
+    try {
+      configStore.set('permissionTimeoutSeconds', 10);
+      const sendToRenderer = vi.fn();
+      const manager = new SessionManager(makeDb(), sendToRenderer);
+      const pending = manager.requestPermission('s1', 'call_1-perm-0a1b2c3d', 'bash', {
+        command: 'ls',
+      });
+
+      await vi.advanceTimersByTimeAsync(10_000);
+
+      // The gate logs `timedOut` as "no answer", not as a "Deny" click.
+      expect(await pending).toEqual({ result: 'deny', timedOut: true });
+      expect(sendToRenderer).toHaveBeenCalledWith({
+        type: 'permission.dismiss',
+        payload: { toolUseId: 'call_1-perm-0a1b2c3d' },
+      });
+    } finally {
+      vi.useRealTimers();
+      configStore.set('permissionTimeoutSeconds', previous);
+    }
   });
 });
 
@@ -356,7 +387,7 @@ describe('SessionManager.deleteSession cache eviction', () => {
         getAll: vi.fn(() => []),
         update: vi.fn(),
         delete: vi.fn(),
-      } as any,
+      } as unknown as DatabaseInstance['sessions'],
       messages: {
         create: vi.fn(),
         delete: vi.fn(),
@@ -372,7 +403,7 @@ describe('SessionManager.deleteSession cache eviction', () => {
             execution_time_ms: null,
           },
         ]),
-      } as any,
+      } as unknown as DatabaseInstance['messages'],
     });
 
     const manager = new SessionManager(db, vi.fn());
