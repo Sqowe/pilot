@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.6.2] - 2026-11-08
+
+### Added
+
+- **The agent can save and remove what you ask it to remember.** Two new tools,
+  `memory_save` and `memory_forget`, change the core memory through the app's own store.
+  Before, an agent asked to remember something had no tool for it and rewrote the memory
+  file with a script — and the app, which keeps memory in its own process, overwrote that
+  change on its next save, a "put it back" as well. Each call asks first, and the dialog
+  shows what would be saved or removed. A chat changes only the entries it can see, an
+  entry's text is kept to one line, and an entry the 24-entry limit pushes out is named
+  when this chat can see it. The agent is also told that memory updates itself after
+  each reply, and not to touch the memory files.
+- **Every permission prompt and the answer to it are written to the log.** One line when
+  the agent is asked about a call (the tool, the call, the session and the reason, in the
+  dialog's words), one for the answer and how long it took, and one when a rule denies a
+  call or autonomous mode blocks it — at a new level, `AUDIT`, kept even with detailed
+  logs off. Until now a prompt answered "Allow" left no trace, and could not be told from
+  a call that never asked. The command itself is not logged.
+
+### Changed
+
+- **The workspace of a chat without a folder of its own is now `~/Documents/Sqowe Pilot`**
+  (`Documents\Sqowe Pilot` on Windows). It used to lie inside the app's data folder. The
+  first start of this version moves it there, merges in the copy left from before the app
+  was renamed (nothing in it is removed; a file in both with other content is kept beside
+  the moved one as `name.from-open-cowork.ext`), and points every path the app stored —
+  chats, scheduled tasks, memory — at the new place. The old folder is renamed to
+  `default_working_dir.moved-to-documents`, never deleted. A stop at any point is finished
+  at the next start, and a folder of that name that already holds files is never written
+  into: the old workspace then stays. macOS asks once for access to Documents.
+- **A prompt nobody answered in time is reported as such.** The agent used to be told that
+  the user had denied the call, and passed that on.
+
+### Security
+
+- **The app's own data folder now asks like a place where secrets are kept.**
+  `~/Library/Application Support/sqowe-pilot` holds the settings with the access keys,
+  every chat and the memory. Reading or changing anything in it — with bash, `read`,
+  `write` or `edit`, or with a `write` / `edit` whose text names it — now asks, before
+  trusted directories and before "Allow always"; the skills and plugins under `claude/`
+  stay free. Bash commands are judged by where their paths really lead, following `cd`,
+  so a different spelling, a `cd` elsewhere in the command, a relative path or a link
+  cannot hide the folder. This closes the case behind it: a script written to `/tmp` that
+  rewrote the memory file, run with `python3` without a prompt. A path a program builds
+  while it runs still cannot be seen; only isolation by the operating system closes that.
+
 ## [1.6.1] - 2026-11-04
 
 ### Changed
@@ -920,7 +967,8 @@ First stable release of the 3.3.x series. Graduated from 9 beta releases with 30
 
 - Initial release of Open Cowork — open-source AI agent desktop app with one-click install for Windows and macOS
 
-[Unreleased]: https://github.com/sqowe/pilot/compare/v1.6.1...HEAD
+[Unreleased]: https://github.com/sqowe/pilot/compare/v1.6.2...HEAD
+[1.6.2]: https://github.com/sqowe/pilot/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sqowe/pilot/compare/v1.6.0...v1.6.1
 [1.6.0]: https://github.com/sqowe/pilot/compare/v1.5.1...v1.6.0
 [1.5.1]: https://github.com/sqowe/pilot/compare/v1.5.0...v1.5.1
