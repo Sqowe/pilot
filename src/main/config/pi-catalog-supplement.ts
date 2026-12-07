@@ -12,9 +12,12 @@
  *
  * An entry does not describe the model from scratch. It names a model of the same
  * provider that pi does list (`basedOn`) and takes everything from it — protocol, base
- * URL, compat flags, thinking-level map, image limits, context and output limits —
- * except the id, the name and the price. Use it only for a model whose provider documents
- * it as working like the base.
+ * URL, compat flags, thinking-level map, image limits, context window — except the id,
+ * the name, the price and, when the entry gives one, the output limit. Use it only for a
+ * model whose provider documents it as working like the base. Give `maxTokens` whenever
+ * the provider's limit is known: the base's may be higher than the new model accepts, and
+ * the chat-title request and the connection check (`runPiAiOneShot` without `maxTokens`)
+ * send the model's `maxTokens` unchanged.
  *
  * pi's own entry always wins: once pi lists the id, the supplement is ignored, and
  * `tests/pi-catalog-supplement.test.ts` fails so the entry gets removed. It also fails
@@ -36,6 +39,8 @@ export interface PiCatalogSupplement {
   basedOn: string;
   /** $ per million tokens, from the provider's price list. */
   cost: Model<Api>['cost'];
+  /** Largest output the provider accepts, when it differs from the base model's. */
+  maxTokens?: number;
   /** Where the facts come from, and when they were read. */
   source: string;
 }
@@ -44,16 +49,19 @@ export const PI_CATALOG_SUPPLEMENTS: readonly PiCatalogSupplement[] = [
   {
     // Same endpoints as MiniMax-M3.1-Flash (Anthropic-compatible api.minimax.io/anthropic
     // recommended), 1M-token window shared by input and output, image input, thinking
-    // always on with effort low…max (default max; disabling it is a 400). MiniMax states
-    // no separate output limit; M3.1-Flash's is kept.
+    // always on with effort low…max (default max; disabling it is a 400). The docs state
+    // no output limit; the API does: M3.1-Flash's 524,288 was refused with
+    // "model[MiniMax-M4] does not support max tokens > 262144 (2013)".
     provider: 'minimax',
     id: 'MiniMax-M4',
     name: 'MiniMax-M4',
     basedOn: 'MiniMax-M3.1-Flash',
     cost: { input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 },
+    maxTokens: 262_144,
     source:
       'https://platform.minimax.io/docs/guides/text-generation and ' +
-      'https://platform.minimax.io/docs/pricing/overview (read 2026-12-07; not in pi 1.8.0)',
+      'https://platform.minimax.io/docs/pricing/overview (read 2026-12-07; not in pi 1.8.0); ' +
+      'output limit from the API error 2013 (2026-12-07)',
   },
 ];
 
@@ -86,6 +94,7 @@ export function buildSupplementModel(
     id: supplement.id,
     name: supplement.name,
     cost: structuredClone(supplement.cost),
+    ...(supplement.maxTokens !== undefined ? { maxTokens: supplement.maxTokens } : {}),
   };
 }
 

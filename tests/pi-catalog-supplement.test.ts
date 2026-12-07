@@ -63,7 +63,7 @@ describe('the supplement against the installed pi', () => {
 });
 
 describe('MiniMax-M4', () => {
-  it('is built from MiniMax-M3.1-Flash with its own id, name and price', () => {
+  it('is built from MiniMax-M3.1-Flash with its own id, name, price and output limit', () => {
     const m4 = lookupCatalogModel(lookup, 'minimax', 'MiniMax-M4');
 
     expect(m4).toMatchObject({
@@ -75,6 +75,9 @@ describe('MiniMax-M4', () => {
       reasoning: true,
       input: ['text', 'image'],
       contextWindow: 1_000_000,
+      // MiniMax's API refuses more: "does not support max tokens > 262144 (2013)".
+      // The chat-title request and the connection check send the model's maxTokens.
+      maxTokens: 262_144,
     });
     expect(m4?.cost).toEqual({ input: 0.8, output: 3.1, cacheRead: 0.05, cacheWrite: 0 });
     // MiniMax: thinking cannot be turned off; effort low…max.

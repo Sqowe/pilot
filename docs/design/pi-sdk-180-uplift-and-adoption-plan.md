@@ -327,25 +327,32 @@ reach the native MiniMax provider only through code. Three options were weighed:
 
 **What was built (A).** `src/main/config/pi-catalog-supplement.ts` holds
 `PI_CATALOG_SUPPLEMENTS`; each entry names a base model of the same provider in pi's
-catalogue and is built as a copy of it with its own id, name and price — protocol, base
-URL, `compat`, `thinkingLevelMap`, `inputLimits`, context window and output limit come from
-the base. It goes in through `lookupCatalogModel` (used by `resolvePiRegistryModel` and
+catalogue and is built as a copy of it with its own id, name, price and, when known, output
+limit — protocol, base URL, `compat`, `thinkingLevelMap`, `inputLimits` and context window
+come from the base. It goes in through `lookupCatalogModel` (used by `resolvePiRegistryModel` and
 `resolveNativeProviderInfo` in `src/main/claude/pi-model-resolution.ts`) and
 `listCatalogModels` (the catalogue's model lists in `_buildCatalog`,
 `src/main/config/provider-catalog-native.ts`). `findRegistryReasoningTraits` keeps reading
 pi only, so Custom endpoints are unchanged. pi's own entry always wins.
 
 - Only `minimax`: whether `api.minimaxi.com` (`minimax-cn`) serves M4 was not checked.
-- MiniMax states no output limit separate from the 1M window; the base's 524,288 is kept.
-  The runner caps any `maxTokens` above half the window to 20 % of it for budgeting
-  (`agent-runner.ts:2273`), so M4 is budgeted at 200,000.
+- Output limit **262,144**. MiniMax's docs state none; the first build took the base's
+  524,288, and the manual pass found MiniMax's API refusing it — the chat-title request
+  failed with `invalid params, model[MiniMax-M4] does not support max tokens > 262144
+(2013)`. The title request and the connection check (`runPiAiOneShot` without
+  `maxTokens`, `src/main/claude/claude-sdk-one-shot.ts:346-350`, `:389-393`) send the
+  model's `maxTokens` unchanged; the chat itself had not failed only because the runner
+  caps a `maxTokens` above half the window to 20 % of it (`agent-runner.ts:2273`). The
+  entry now sets `maxTokens: 262_144`, and the supplement takes an output limit per entry.
 - Thinking: the picker offers `off, low, medium, high, xhigh, max`; `off` is clamped by pi
   to `low`, so the request never asks MiniMax to disable thinking (which it rejects).
 - `tests/pi-catalog-supplement.test.ts` (11 checks) reads the installed pi and goes through
   the real catalogue build and model resolution. Checked to fail when either wiring point
   is removed. It fails when pi lists M4 itself or drops `MiniMax-M3.1-Flash`.
-- Not checked against MiniMax itself: no request was sent. The manual pass should include
-  one M4 chat with a tool call and an image.
+- Manual pass, 2026-12-07 (dev build, the user's MiniMax key): a chat with a `bash` tool
+  call at `xhigh` worked — `minimax / MiniMax-M4`, `https://api.minimax.io/anthropic`,
+  `anthropic-messages`, 57,856 tokens read from MiniMax's cache on the second request; only
+  the title request failed, on the output limit above. An image is still to be tried.
 
 ## 10. Testing & rollout
 

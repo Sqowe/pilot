@@ -13,8 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   agent SDK's model catalogue was taken, so the SDK does not list it yet. The app now
   adds it, described like MiniMax-M3.1-Flash — same address and protocol, 1M-token
   window, images, thinking levels low to max — with M4's own price ($0.80 input, $3.10
-  output, $0.05 cache read per million tokens). Once the SDK lists M4 itself, its entry
-  is used instead.
+  output, $0.05 cache read per million tokens) and output limit (262,144 tokens; MiniMax
+  refuses a larger request, which first left new M4 chats without a title). Once the SDK
+  lists M4 itself, its entry is used instead.
 
 ### Changed
 

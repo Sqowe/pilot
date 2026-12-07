@@ -327,9 +327,12 @@ createAgentSession({ noTools: 'builtin', customTools: [...built-ins, ...mcp, ...
   cannot be typed into — so a model published after the snapshot cannot be picked.
   `src/main/config/pi-catalog-supplement.ts` adds such models: each entry names a
   model of the same provider that pi lists (`basedOn`) and takes everything from it
-  except the id, the name and the price. Use it only when the provider documents the
-  new model as working like the base. Since pi 1.8.0: `MiniMax-M4` (base
-  `MiniMax-M3.1-Flash`).
+  except the id, the name, the price and the output limit when one is given. Use it only
+  when the provider documents the new model as working like the base. **Give
+  `maxTokens` whenever the provider's limit is known:** the chat-title request and the
+  connection check send the model's `maxTokens` unchanged, so a base limit above the new
+  model's fails them with a 400 (MiniMax-M4 refused the base's 524,288; it takes 262,144).
+  Since pi 1.8.0: `MiniMax-M4` (base `MiniMax-M3.1-Flash`).
 - The supplement goes in through `lookupCatalogModel` / `listCatalogModels`: model
   resolution (`resolvePiRegistryModel`, `resolveNativeProviderInfo`) and the
   catalogue's model lists (`_buildCatalog` in `provider-catalog-native.ts`). Never
