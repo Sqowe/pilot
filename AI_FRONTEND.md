@@ -256,7 +256,20 @@ react-markdown
   to parse without them. Removing them silently degrades ru/zh/hu rendering — the
   locales are first-class, not an afterthought.
 - Upgrade the remark/rehype family as a group — they evolve together.
-- Syntax highlighting uses `highlight.js` — imported in `MessageCard.tsx`.
+- Code blocks — fenced, with or without a language, and indented — are drawn by
+  `MarkdownPre`, the default `pre` component in `MessageMarkdown.tsx`, through
+  `message/CodeBlock.tsx`. react-markdown 9 no longer tells a `code` component whether
+  it is inline, and a fenced block that names no language carries no class, so a `code`
+  component cannot tell it from inline code. A `code` component passed in through
+  `components` (ContentBlockView's) therefore sees inline code only — don't move block
+  handling back into it. A `pre` passed in would replace `MarkdownPre`. Math never
+  reaches `pre`: rehype-katex has already replaced it.
+- Syntax highlighting uses `highlight.js`, imported in `message/CodeBlock.tsx`, so it
+  arrives with the lazily loaded `MessageMarkdown`; themes are in `styles/hljs-themes.css`.
+  A block that names no language is shown as plain text: `highlightAuto` colours ordinary
+  prose (it takes an English sentence for LiveCode).
+- Line wrapping in code blocks is one choice for all blocks: `codeBlockWrap` in the store,
+  saved in localStorage under `code-block-wrap`.
 
 ---
 
@@ -347,6 +360,7 @@ react-markdown
 | Formula shown three times, no spaces | rehype-katex moved before rehype-sanitize                                     | sanitize strictly before katex                                |
 | Prices turn into one garbled formula | Model text reached `MessageMarkdown` without `normalizeLatexDelimiters`       | Run it last on the text, right before `MessageMarkdown`       |
 | Markdown XSS                         | Removed rehype-sanitize, or added a rehype plugin after it                    | Never remove; only rehype-katex may run after it              |
+| Untagged code block drawn inline     | Told a block from inline code by its `language-*` class in `code`             | Blocks go through `MarkdownPre`; `code` sees inline code only |
 | Dark mode broken                     | Used raw Tailwind colors instead of semantic tokens                           | Use `text-text-primary`, `bg-surface`, etc.                   |
 | Node import sneaks into the renderer | Nothing in lint or tsc prevents it                                            | Review-only boundary — grep before adding an import           |
 | Permission dialog doesn't clear      | Store update races with IPC event ordering                                    | See `AI_MAIN_PROCESS.md` §1 — the known async-wait limitation |

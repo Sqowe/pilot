@@ -97,6 +97,8 @@ interface AppState {
   contextPanelCollapsed: boolean;
   showSettings: boolean;
   settingsTab: string | null;
+  /** Code blocks in messages wrap long lines. One choice for all blocks, kept in localStorage. */
+  codeBlockWrap: boolean;
 
   // Permission
   pendingPermission: PermissionRequest | null;
@@ -172,6 +174,7 @@ interface AppState {
   setContextPanelCollapsed: (collapsed: boolean) => void;
   setShowSettings: (show: boolean) => void;
   setSettingsTab: (tab: string | null) => void;
+  setCodeBlockWrap: (wrap: boolean) => void;
 
   setPendingPermission: (permission: PermissionRequest | null) => void;
 
@@ -263,6 +266,17 @@ const defaultSettings: Settings = {
  */
 let permissionRulesQueue: Promise<unknown> = Promise.resolve();
 
+const CODE_BLOCK_WRAP_KEY = 'code-block-wrap';
+
+function readCodeBlockWrap(): boolean {
+  try {
+    return localStorage.getItem(CODE_BLOCK_WRAP_KEY) === 'true';
+  } catch {
+    // localStorage unavailable (restricted environment, or no window in tests)
+    return false;
+  }
+}
+
 export const useAppStore = create<AppState>((set) => ({
   // Initial state
   sessions: [],
@@ -273,6 +287,7 @@ export const useAppStore = create<AppState>((set) => ({
   contextPanelCollapsed: false,
   showSettings: false,
   settingsTab: null,
+  codeBlockWrap: readCodeBlockWrap(),
   pendingPermission: null,
   pendingSudoPassword: null,
   settings: defaultSettings,
@@ -592,6 +607,14 @@ export const useAppStore = create<AppState>((set) => ({
   setContextPanelCollapsed: (collapsed) => set({ contextPanelCollapsed: collapsed }),
   setShowSettings: (show) => set({ showSettings: show }),
   setSettingsTab: (tab) => set({ settingsTab: tab }),
+  setCodeBlockWrap: (wrap) => {
+    try {
+      localStorage.setItem(CODE_BLOCK_WRAP_KEY, String(wrap));
+    } catch {
+      // localStorage unavailable: the choice holds until the window closes
+    }
+    set({ codeBlockWrap: wrap });
+  },
 
   // Permission actions
   setPendingPermission: (permission) => set({ pendingPermission: permission }),

@@ -26,7 +26,6 @@ import {
 import { normalizeLatexDelimiters } from '../../utils/latex-delimiters';
 import type { ToolUseContent, ToolResultContent, FileAttachmentContent } from '../../types';
 import { FileText } from 'lucide-react';
-import { CodeBlock } from './CodeBlock';
 import { CollapsibleUserText } from './CollapsibleUserText';
 import { ThinkingBlock } from './ThinkingBlock';
 import { ToolUseBlock } from './ToolUseBlock';
@@ -214,27 +213,18 @@ export const ContentBlockView = memo(function ContentBlockView({
           </blockquote>
         );
       },
-      code({ className, children, ...props }: { className?: string; children?: React.ReactNode }) {
-        const match = /language-([\w+#.-]+)/.exec(className || '');
-        const isInline = !match;
-
-        if (isInline) {
-          const raw = String(children);
-          const parts = splitTextByFileMentions(raw);
-          if (parts.length === 1 && parts[0]?.type === 'file') {
-            return renderFileButton(parts[0].value);
-          }
-          return (
-            <code
-              className="px-1.5 py-0.5 rounded bg-surface-muted text-accent font-mono text-sm"
-              {...props}
-            >
-              {children}
-            </code>
-          );
+      // Inline code only: MessageMarkdown draws every code block through its `pre`.
+      code({ children }: { children?: React.ReactNode }) {
+        const raw = String(children);
+        const parts = splitTextByFileMentions(raw);
+        if (parts.length === 1 && parts[0]?.type === 'file') {
+          return renderFileButton(parts[0].value);
         }
-
-        return <CodeBlock language={match[1]}>{String(children).replace(/\n$/, '')}</CodeBlock>;
+        return (
+          <code className="px-1.5 py-0.5 rounded bg-surface-muted text-accent font-mono text-sm">
+            {children}
+          </code>
+        );
       },
       p({ children }: { children?: React.ReactNode }) {
         return <p className="text-left">{renderChildrenWithFileLinks(children, 'p')}</p>;

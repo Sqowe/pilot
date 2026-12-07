@@ -192,6 +192,11 @@ export function useLayoutState(): { sidebarCollapsed: boolean; contextPanelColla
   );
 }
 
+/** Returns whether code blocks in messages wrap long lines (one choice for all blocks). */
+export function useCodeBlockWrap(): boolean {
+  return useAppStore((s) => s.codeBlockWrap);
+}
+
 /** Returns whether the settings panel is open, plus the active tab. */
 export function useSettingsState(): { showSettings: boolean; settingsTab: string | null } {
   return useAppStore(

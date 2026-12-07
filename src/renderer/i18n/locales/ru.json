@@ -1157,6 +1157,8 @@
     "emptyMessage": "Пустое сообщение",
     "emptyText": "(пустой текст)",
     "copyMessage": "Копировать сообщение",
+    "copyCode": "Копировать код",
+    "wrapCodeLines": "Переносить длинные строки",
     "revealInFolder": "Показать в папке",
     "pastedContentAlt": "Вставленное содержимое",
     "taskProgress": "Прогресс задачи",

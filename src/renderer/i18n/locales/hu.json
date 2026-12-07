@@ -1155,6 +1155,8 @@
     "emptyMessage": "Üres üzenet",
     "emptyText": "(üres szöveg)",
     "copyMessage": "Üzenet másolása",
+    "copyCode": "Kód másolása",
+    "wrapCodeLines": "Hosszú sorok tördelése",
     "revealInFolder": "Megjelenítés mappában",
     "pastedContentAlt": "Beillesztett tartalom",
     "taskProgress": "Feladat előrehaladás",

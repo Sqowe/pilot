@@ -1155,6 +1155,8 @@
     "emptyMessage": "Empty message",
     "emptyText": "(empty text)",
     "copyMessage": "Copy message",
+    "copyCode": "Copy code",
+    "wrapCodeLines": "Wrap long lines",
     "revealInFolder": "Reveal in folder",
     "pastedContentAlt": "Pasted content",
     "taskProgress": "Task Progress",

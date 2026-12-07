@@ -1,4 +1,4 @@
-<!-- sources: src/renderer/components/ChatView.tsx, src/renderer/components/Sidebar.tsx, src/renderer/components/message/*, src/main/chat/export-router.ts, README -->
+<!-- sources: src/renderer/components/ChatView.tsx, src/renderer/components/Sidebar.tsx, src/renderer/components/message/*, src/renderer/components/MessageMarkdown.tsx, src/main/chat/export-router.ts, README -->
 
 # Chat & sessions
 
@@ -57,13 +57,14 @@ flowchart TD
 
 ## Commands & settings
 
-| Action               | How to run                                                 |
-| -------------------- | ---------------------------------------------------------- |
-| New session          | Sidebar → **New session**                                  |
-| Stop a run           | **Stop** button in the composer (while running)            |
-| Export chat          | Message menu → **Export full chat** / **Export selected…** |
-| Select messages      | `Ctrl`/`Cmd`+`A` in the composer toggles selection mode    |
-| Search conversations | `Ctrl`/`Cmd`+`K` (or Sidebar search icon)                  |
+| Action                         | How to run                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------- |
+| New session                    | Sidebar → **New session**                                                               |
+| Stop a run                     | **Stop** button in the composer (while running)                                         |
+| Export chat                    | Message menu → **Export full chat** / **Export selected…**                              |
+| Select messages                | `Ctrl`/`Cmd`+`A` in the composer toggles selection mode                                 |
+| Search conversations           | `Ctrl`/`Cmd`+`K` (or Sidebar search icon)                                               |
+| Wrap long lines in code blocks | Hover a code block → **Wrap long lines**; applies to every code block and is remembered |
 
 | Setting                     | Default | What it does                                    |
 | --------------------------- | ------- | ----------------------------------------------- |
