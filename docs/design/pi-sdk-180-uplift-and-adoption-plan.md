@@ -1,15 +1,17 @@
 # Pi SDK 1.4.0 → 1.8.0 — Uplift Report
 
 **Created:** 2026-12-07
-**Status:** **Uplift implemented** — `package.json` pins 1.8.0, the lock file is updated,
-the gates are green. MiniMax-M4 added through an app-side catalogue supplement (§9).
-Not committed, not built, not released. The follow-up (cache warming per Model Set, §8)
-is planned, not started — an external review comes first.
+**Status:** **Released as app 1.7.0** — `package.json` pins 1.8.0, the gates are green, the
+external review approved. MiniMax-M4 added through an app-side catalogue supplement (§9).
+Committed on `sqowe/release`: `d3578cae` (uplift and MiniMax-M4), `e287b79f` (M4 output
+limit, found in the manual pass), `b200f6e0` (release 1.7.0). Not pushed, not built; the
+manual pass is in progress (§10). The follow-up (cache warming per Model Set, §8) is
+planned, not started.
 **Author:** AI-assisted session
 **Baseline before:** 1.4.0 · **after:** 1.8.0 — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` pinned exactly in `package.json`; `pi-agent-core`,
 `pi-tui`, `pi-codemode`, `pi-mcp`, `pi-telemetry` and the new `pi-schema` resolve to 1.8.0
-transitively. `openai` 7.19.0 → **7.59.0** (pi-ai's new pin). App version unchanged (1.6.2).
+transitively. `openai` 7.19.0 → **7.59.0** (pi-ai's new pin). App version 1.6.2 → **1.7.0**.
 **Related:** [`pi-sdk-140-uplift-and-adoption-plan.md`](./pi-sdk-140-uplift-and-adoption-plan.md)
 — the previous uplift; [`pi-sdk-130-uplift-and-adoption-plan.md`](./pi-sdk-130-uplift-and-adoption-plan.md);
 [`permission-gate-tool-call-event.md`](./permission-gate-tool-call-event.md) — the gate's move
@@ -361,10 +363,15 @@ pi only, so Custom endpoints are unchanged. pi's own entry always wins.
   first pass, 2026-12-07, no issues. Its two recommendations — remove the MiniMax-M4
   supplement once pi lists it, keep the cache-warming and bundled-version tests — are what
   `tests/pi-catalog-supplement.test.ts` and `AI_MAIN_PROCESS.md` §13 already do.
-- **Still open:** the manual pass on a built app (`AI_MAIN_PROCESS.md` §13 step 5): a new
-  session, tool use, session reuse, a compaction trigger, a permission prompt, Stop, an
-  attached image. Added for this uplift: a multi-turn chat with tools on the native
-  Anthropic provider (message threads); a Custom Anthropic endpoint (kiro-gateway); a
+- **Manual pass, in progress** (`AI_MAIN_PROCESS.md` §13 step 5, on a dev build, 2026-12-07).
+  Done: a MiniMax-M4 chat with a `bash` call (it found the output limit, §9; after the
+  fix the title is generated and the budget uses 262,144); a Custom Anthropic endpoint
+  through kiro-gateway (synthetic `claude-opus-5.5` — the dotted id is not in pi's
+  catalogue — at `http://127.0.0.1:9000`, a `bash` call, the title). In both, the `env`
+  output had no `PI_SESSION_FILE`: sessions stay in memory. Still open: an image to M4;
+  a multi-turn chat with tools on the native Anthropic provider (message threads); a
   Custom OpenAI-compatible endpoint (`system` role); an MCP tool call; a long chat with
-  DeepSeek through OpenRouter. Back up `config.json` first.
-- **Not done here:** commit and release.
+  DeepSeek through OpenRouter; session reuse, a permission prompt, Stop, a model change
+  mid-chat; a compaction trigger. Then the same on the built 1.7.0.
+- **Done:** commits `d3578cae`, `e287b79f` and the release `b200f6e0` (app 1.7.0). Not
+  pushed, not built.
