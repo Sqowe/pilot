@@ -62,6 +62,6 @@ describe('reasoning traits borrowed from the registry (custom endpoints)', () =>
     // limits for an endpoint the user is not calling.
     expect(resolvePiRegistryModel('MiniMax-M3', customOpts)).toBeUndefined();
     expect(resolvePiRegistryModel('claude-opus-4.8', customOpts)).toBeUndefined();
-    expect(resolvePiRegistryModel('claude-sonnet-4-5', customOpts)?.provider).toBe('anthropic');
+    expect(resolvePiRegistryModel('claude-sonnet-4-6', customOpts)?.provider).toBe('anthropic');
   });
 });

@@ -26,6 +26,7 @@ import { getSharedModelRuntime, type ModelRuntime } from './shared-auth';
 import { formatTokenCount, normalizeTokenUsage } from './token-usage-utils';
 import { readPiDurationMs } from './pi-durations';
 import { createPiResourceLoader } from './pi-resource-loader';
+import { piSessionSettings } from './pi-session-settings';
 import { assembleSkillPaths } from './skill-paths';
 import { buildMcpServerDirectory, planCachedSessionMcpTools } from './session-mcp-tools';
 
@@ -3139,10 +3140,10 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
           // PI_SESSION_FILE out of the env of agent bash commands, since pi only sets it
           // when a session file exists.
           sessionManager: PiSessionManager.inMemory(),
-          settingsManager: PiSettingsManager.inMemory({
-            compaction: compactionSettings,
-            retry: { enabled: true, maxRetries: 2 },
-          }),
+          // Settings pi would otherwise take from its own defaults — among them the
+          // cache-warming mode, whose default since pi 1.5.1 sends paid requests after
+          // the answer (see pi-session-settings.ts).
+          settingsManager: PiSettingsManager.inMemory(piSessionSettings(compactionSettings)),
           resourceLoader,
           cwd: effectiveCwd,
         });
@@ -4111,7 +4112,7 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
     // in-flight tool keeps its per-call signal unfired. pi's abort() covers
     // retry + the agent loop; compaction, branch summary and bash have their
     // own controllers that abort() does not touch (see pi's dispose(),
-    // node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:562).
+    // node_modules/@earendil-works/pi-coding-agent/dist/core/agent-session.js:1087, pi 1.8.0).
     const cached = this.piSessions.get(sessionId);
     if (cached) {
       for (const [label, stop] of [

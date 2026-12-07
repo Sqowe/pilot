@@ -16,6 +16,7 @@
  */
 
 import { log, logWarn } from '../utils/logger';
+import { listCatalogModels, type PiModelList, type PiModelLookup } from './pi-catalog-supplement';
 import {
   BUILTIN_ENTRIES,
   EXCLUDED_NATIVE,
@@ -354,14 +355,14 @@ async function _buildCatalog(
       // for the main bundle so this resolves at runtime, not at bundle time.
       const compat = (await import('@earendil-works/pi-ai/compat')) as {
         getProviders: () => string[];
-        getModels: (
-          provider: string
-        ) => Array<{ id: string; name: string; api?: string }> | undefined;
+        getModel: PiModelLookup;
+        getModels: PiModelList;
       };
       log('[ProviderCatalog] pi-ai/compat imported successfully');
       resolvedDeps = {
         getProviders: compat.getProviders,
-        getModels: compat.getModels,
+        // pi's models, then the ones it does not list yet (pi-catalog-supplement.ts).
+        getModels: (provider) => listCatalogModels(compat.getModel, compat.getModels, provider),
       };
     } catch (err) {
       logWarn('[ProviderCatalog] Failed to import pi-ai/compat — using builtin-only catalog:', err);

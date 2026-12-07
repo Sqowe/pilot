@@ -11,6 +11,7 @@ import { isOfficialOpenAIBaseUrl } from '../config/auth-utils';
 import { log, logWarn } from '../utils/logger';
 import { THINKING_LEVELS } from '../../shared/thinking-levels';
 import { getCachedProviderCatalogSync } from '../config/provider-catalog-native';
+import { listCatalogModels, lookupCatalogModel } from '../config/pi-catalog-supplement';
 import {
   getCatalogEntry,
   NATIVE_COLD_START_PROTOCOL,
@@ -66,7 +67,6 @@ function getRegistryProviderIds(): readonly string[] {
 }
 const REASONING_MODEL_PATTERN =
   /\bthinking\b|\breasoner\b|deepseek-r1|kimi-k2|qwen3(?:\.5)?(?=[:/-]|$)/i;
-type PiRegistryProvider = Parameters<typeof getModel>[0];
 
 export interface PiModelStringInput {
   provider?: string;
@@ -176,8 +176,10 @@ export function resolveNativeProviderInfo(
   const lookup = getModel as (p: string, m: string) => Model<Api> | undefined;
   const listModels = getModels as (p: string) => Model<Api>[] | undefined;
   try {
-    if (model) baseUrl = lookup(piProvider, model)?.baseUrl || undefined;
-    if (!baseUrl) baseUrl = listModels(piProvider)?.[0]?.baseUrl || undefined;
+    if (model) baseUrl = lookupCatalogModel(lookup, piProvider, model)?.baseUrl || undefined;
+    if (!baseUrl) {
+      baseUrl = listCatalogModels(lookup, listModels, piProvider)?.[0]?.baseUrl || undefined;
+    }
   } catch {
     // Registry lookup failed — leave baseUrl undefined; caller handles it.
   }
@@ -511,6 +513,9 @@ export interface ReasoningTraits {
  * the donor entry is by definition not the endpoint being called — inheriting a
  * map from it would offer levels the real endpoint may reject. Without a map,
  * `getSupportedThinkingLevels` yields the safe default `off…high`.
+ *
+ * Reads pi's catalogue only, not the app's supplement (pi-catalog-supplement.ts): what a
+ * Custom endpoint borrows stays exactly what pi says.
  */
 export function findRegistryReasoningTraits(modelString: string): ReasoningTraits | undefined {
   const trimmed = modelString.trim();
@@ -608,12 +613,10 @@ export function resolvePiRegistryModel(
   modelString: string,
   options: PiModelLookupOptions = {}
 ): Model<Api> | undefined {
+  const lookup = getModel as (p: string, m: string) => Model<Api> | undefined;
   for (const candidate of buildPiModelLookupCandidates(modelString, options)) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const model = (getModel as (...args: unknown[]) => Model<Api> | undefined)(
-      candidate.provider as PiRegistryProvider,
-      candidate.model
-    );
+    // pi's catalogue first, then the models it does not list yet (pi-catalog-supplement.ts).
+    const model = lookupCatalogModel(lookup, candidate.provider, candidate.model);
     if (model) {
       return applyPiModelRuntimeOverrides(model, options);
     }

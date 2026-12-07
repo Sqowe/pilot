@@ -27,7 +27,9 @@
  * own (same service, same protocol), set or clear `catalogProvider` in
  * `src/shared/api-provider-guidance.ts`, and bring both tables up to date.
  *
- * Last checked against pi-ai 1.4.0 (2026-10-23).
+ * Last checked against pi-ai 1.8.0 (2026-12-07). The one new provider,
+ * `qwen-token-plan-individual-cn`, serves from no setup's host and no setup is
+ * named after it.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import {

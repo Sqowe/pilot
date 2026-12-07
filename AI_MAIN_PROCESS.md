@@ -16,7 +16,7 @@ packaging in [AI_ELECTRON.md](AI_ELECTRON.md).
 
 - **Always version-lock both packages.** They ship from one repo and must be
   uplifted together; a mismatch produces type errors and runtime failures.
-  Currently pinned to **1.4.0** in `package.json` (`dependencies`).
+  Currently pinned to **1.8.0** in `package.json` (`dependencies`).
 - The old `@mariozechner/pi-*` scope was deprecated at 0.73.1; this app migrated
   to `@earendil-works/pi-*` at 0.74.0. Do not reintroduce the old scope.
 - pi is 1.x since 2026-10-01, but the 1.x line still ships breaking changes in
@@ -50,11 +50,19 @@ packaging in [AI_ELECTRON.md](AI_ELECTRON.md).
   content: OpenRouter models published after the 1.3.0 snapshot. Report and
   reasons:
   [docs/design/pi-sdk-140-uplift-and-adoption-plan.md](docs/design/pi-sdk-140-uplift-and-adoption-plan.md).
+  1.4.0 → 1.8.0 changed no SDK call either, but a **default** changed under us: pi
+  1.5.1 moved `cacheWarming` from `'streaming'` to `'idle'`, which sends paid requests
+  for up to 30 minutes after each answer — the runner never set the field, so it now
+  pins it (see "Settings pi would otherwise default" below). It also needed `openai`
+  7.59.0 (pi-ai's new pin), the four curated model picks pi's catalogue dropped
+  removed, and the in-memory boundary test reworded: `usesDefaultSessionDir()` now
+  only says whether a custom session directory was given. Report and reasons:
+  [docs/design/pi-sdk-180-uplift-and-adoption-plan.md](docs/design/pi-sdk-180-uplift-and-adoption-plan.md).
 
 ### The SDK-only boundary — in-memory session & settings managers
 
 `createAgentSession` is called with `PiSessionManager.inMemory()` and
-`PiSettingsManager.inMemory({...})` (`src/main/claude/agent-runner.ts:3416-3420`).
+`PiSettingsManager.inMemory(piSessionSettings(...))` (`src/main/claude/agent-runner.ts:3142-3146`).
 The rationale — why a persisting manager would couple us to the `pi` CLI's
 workflow — is in [ARCHITECTURE.md](ARCHITECTURE.md) §4.1. Read it before touching
 either call.
@@ -95,6 +103,28 @@ false })`, `noExtensions: true` and `noSkills: true`. Left to its defaults, pi m
   `src/tests/claude/skill-paths.test.ts` fail when pi loads anything the app did not pass,
   or when the order or the filtering breaks. Design:
   [docs/design/permission-gate-tool-call-event.md](docs/design/permission-gate-tool-call-event.md) §2.
+
+### Settings pi would otherwise default
+
+The session's in-memory settings manager starts from pi's own defaults for every field
+the app does not give. `src/main/claude/pi-session-settings.ts` builds what the runner
+passes; a pi default that costs the user money or changes what the agent does is set
+there explicitly, so an uplift cannot change it unnoticed.
+
+- **`cacheWarming: 'streaming'`.** pi keeps the provider's prompt cache warm by
+  repeating the session's last request with a one-token answer before the cache
+  expires — a paid request each time (`CacheWarmer`,
+  `pi-coding-agent/dist/core/cache-warmer.js`). Since pi 1.5.1 the default is
+  `'idle'`: repeats go on for up to 30 minutes after the answer, for every cached
+  session — after Stop, after the user moved to another chat, and after the chat was
+  deleted (deleting a chat does not dispose its pi session) — and the app shows none
+  of them. `'streaming'` (pi's default up to 1.4.0) repeats only while a run is active.
+  Only models whose catalogue entry has `promptCache` are warmed, which includes a
+  Custom endpoint whose model id resolves to a Claude entry.
+  `src/tests/claude/pi-session-settings.test.ts` runs a real pi session with fake
+  timers and fails when a request goes out after the answer.
+- Every uplift: diff `pi-coding-agent/dist/core/settings-defaults.js` against the
+  previous version and decide for each changed default whether it reaches a session.
 
 ### Public surface vs. private reach-arounds
 
@@ -238,7 +268,7 @@ createAgentSession({ noTools: 'builtin', customTools: [...built-ins, ...mcp, ...
 - **Calls made by other tools bypass this gate.** Since pi 0.99.0 a tool can call
   tools through `ctx.executeTool()` (codemode does), and those nested calls run
   pi's session hook directly, not `agent.beforeToolCall`
-  (`pi-coding-agent/dist/core/agent-session.js:388-416`). Nothing in this app makes
+  (`pi-coding-agent/dist/core/agent-session.js:456-487`, pi 1.8.0). Nothing in this app makes
   such calls today. Do not add a tool that uses `ctx.executeTool()`, or load pi's
   codemode / tool_search, until the gate moves to the `tool_call` extension event,
   which nested calls do reach — design:
@@ -286,10 +316,27 @@ createAgentSession({ noTools: 'builtin', customTools: [...built-ins, ...mcp, ...
   there. A failure after an uplift means "decide again", not "broken": look at
   what changed, set or clear `catalogProvider`, and bring the test's two tables
   up to date. The reasons for the current decisions are written beside them
-  (last checked against pi 1.4.0).
+  (last checked against pi 1.8.0).
 - The test only sees a provider that serves from a setup's **host**. A service
   that pi starts to list under a different address is not caught by it; when a
   new provider turns up in the catalog, look through the list for its name too.
+
+### Models pi does not list yet
+
+- A native provider's model list is pi's catalogue snapshot, and its model field
+  cannot be typed into — so a model published after the snapshot cannot be picked.
+  `src/main/config/pi-catalog-supplement.ts` adds such models: each entry names a
+  model of the same provider that pi lists (`basedOn`) and takes everything from it
+  except the id, the name and the price. Use it only when the provider documents the
+  new model as working like the base. Since pi 1.8.0: `MiniMax-M4` (base
+  `MiniMax-M3.1-Flash`).
+- The supplement goes in through `lookupCatalogModel` / `listCatalogModels`: model
+  resolution (`resolvePiRegistryModel`, `resolveNativeProviderInfo`) and the
+  catalogue's model lists (`_buildCatalog` in `provider-catalog-native.ts`). Never
+  through `findRegistryReasoningTraits` — Custom endpoints borrow only what pi says.
+  pi's own entry always wins.
+- `tests/pi-catalog-supplement.test.ts` reads the installed pi and fails when pi
+  lists a supplemented model itself (remove the entry) or the base model is gone.
 
 ### Compaction budget
 
@@ -669,12 +716,15 @@ Before upgrading any Tier 1 dependency (see `docs/dependency-tiers.md`):
    permission prompt, stop/cancel, an attached image.
 6. Update `docs/dependency-tiers.json` with the new installed version.
 7. Re-assert the `inMemory()` session/settings boundary and the locked-down resource
-   loader (§1).
+   loader (§1), and diff pi's `settings-defaults.js` against the previous version:
+   a changed default reaches every session unless `pi-session-settings.ts` sets the
+   field (§1, "Settings pi would otherwise default").
 8. Re-verify `clampToSupportedLevel` against the new pi-ai source (§1).
 9. Re-check the ready-made provider setups against the catalog the new pi brings
    (§1, "Ready-made setups and the catalog"). A failing
    `tests/provider-setups-vs-catalog.test.ts` is the prompt to do it, not a
-   regression to patch around.
+   regression to patch around. The same goes for `tests/pi-catalog-supplement.test.ts`:
+   a model pi now lists itself leaves the supplement (§1, "Models pi does not list yet").
 10. Re-check the files pi loads relative to its own module (§1, "pi is bundled").
     A failing `src/tests/photon-wasm.test.ts` is the prompt to do it; the manual
     image check in step 5 has to run against a built app, not only `npm test`.

@@ -22,7 +22,9 @@
  * and should grow. A pick is the app's short, ordered list of what to offer
  * first; it is not the catalogue, which the picker shows in full.
  *
- * Last checked against pi-ai 1.4.0 (2026-10-23).
+ * Last checked against pi-ai 1.8.0 (2026-12-07): `google/gemini-2.5-flash`,
+ * `claude-sonnet-4-5`, `o4-mini` and `gemini-3.1-flash-lite-preview` had left the
+ * catalogue and were dropped; the newer Claude 5.x and GPT-6.2 Sol picks were added.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
 import { PI_AI_CURATED_PRESETS } from '../src/shared/api-model-presets';

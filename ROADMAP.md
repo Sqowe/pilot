@@ -26,7 +26,7 @@
 
 **Agent Engine & Tools**
 
-- Pi SDK 1.4.0 engine (`@earendil-works/pi-coding-agent`)
+- Pi SDK 1.8.0 engine (`@earendil-works/pi-coding-agent`)
 - MCP connectors: custom servers (stdio / SSE / Streamable HTTP), enable/disable,
   "Save to Workspace" profiles, per-server tool permission policies, LLM-generated
   server descriptions, orphan detection & cleanup
@@ -100,12 +100,20 @@
   reaches the prompt today, and the LLM key already travels through pi's `AuthStorage`.
   Keep the TODO as a marker; build the channel when a use case appears.
 
-**Pi SDK 1.4.0** — [`docs/design/pi-sdk-140-uplift-and-adoption-plan.md`](docs/design/pi-sdk-140-uplift-and-adoption-plan.md)
+**Pi SDK 1.8.0** — [`docs/design/pi-sdk-180-uplift-and-adoption-plan.md`](docs/design/pi-sdk-180-uplift-and-adoption-plan.md)
 
-The 1.3.0 → 1.4.0 uplift shipped as app 1.4.0 (source-free: no pi SDK call in
-this app had to change — it brought catalog content only). The 1.3.0 uplift and
-its open items are tracked in
+The 1.4.0 → 1.8.0 uplift changed no pi SDK call; it pinned pi's cache-warming mode,
+whose new default sends paid requests after each answer, and moved `openai` to
+7.59.0. The 1.3.0 → 1.4.0 uplift shipped as app 1.4.0 (catalog content only —
+[`docs/design/pi-sdk-140-uplift-and-adoption-plan.md`](docs/design/pi-sdk-140-uplift-and-adoption-plan.md));
+the 1.3.0 uplift and its open items are tracked in
 [`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/pi-sdk-130-uplift-and-adoption-plan.md).
+
+- **Next — cache warming per Model Set:** a `cacheWarming` field on each set
+  (`off` / `streaming` / `idle`, default `streaming`), shown only for models pi can
+  warm, `idle` offered for Custom endpoints too, each repeat written to the app log.
+  Before it: dispose a chat's pi session when the chat is deleted. Plan in the 1.8.0
+  report, §8.
 
 - **Item P — first:** ~~lock down what pi's resource loader loads from the workspace~~
   (phase 0, done 2026-10-20 — `.pi/extensions` from the workspace no longer run; 2026-10-21 —

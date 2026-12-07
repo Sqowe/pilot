@@ -7,6 +7,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **MiniMax-M4 can be picked for the MiniMax provider.** MiniMax published it after the
+  agent SDK's model catalogue was taken, so the SDK does not list it yet. The app now
+  adds it, described like MiniMax-M3.1-Flash — same address and protocol, 1M-token
+  window, images, thinking levels low to max — with M4's own price ($0.80 input, $3.10
+  output, $0.05 cache read per million tokens). Once the SDK lists M4 itself, its entry
+  is used instead.
+
+### Changed
+
+- **The agent SDK was updated from 1.4.0 to 1.8.0.** The model pickers now show the models
+  published since 1.4.0 — Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.2, GPT-6.2,
+  and more on OpenRouter. More temporary provider errors are retried by themselves
+  (dropped connections, empty OpenRouter replies, Anthropic errors in the middle of a
+  reply); OpenRouter no longer rejects a request near the end of a long chat for models
+  whose answers can be as long as their context, such as DeepSeek V4.1 Flash; MCP tools
+  whose schemas use `$ref` get correct arguments from Claude; the `read` tool reads large
+  files without running out of memory; and stopping a `bash` command on macOS no longer
+  lets the next command of a list such as `step_one; step_two` run.
+- **The suggested models are the current ones.** New model sets start with Claude Fable
+  5.2 (Anthropic, OpenRouter) and GPT-6.2 Sol (OpenAI) instead of Fable 5 and GPT-5.5, and
+  the short lists of suggested models offer Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 too.
+  Four models the SDK's catalogue no longer lists were taken out of them:
+  `google/gemini-2.5-flash` (OpenRouter), `claude-sonnet-4-5`, `o4-mini` and
+  `gemini-3.1-flash-lite-preview`. A model set that already uses one of them keeps
+  working as long as the provider still serves the model.
+- **No paid requests are sent in the background after an answer.** From version 1.5.1 on,
+  the SDK by default repeats a chat's last request every few minutes for up to half an
+  hour after the answer, to keep the provider's prompt cache from expiring — for Claude
+  models with a long conversation, each repeat costs a few cents, and the app showed none
+  of them. The app now keeps the SDK's earlier behaviour: the cache is kept warm only while
+  an answer is being produced.
+
 ## [1.6.2] - 2026-11-08
 
 ### Added

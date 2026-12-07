@@ -35,9 +35,11 @@ describe('SDK-only boundary: pi sessions stay in memory', () => {
     const dir = manager.getSessionDir();
 
     expect(dir).toBeFalsy();
-    // Belt and braces: even if a directory is reported one day, it must not be the
-    // CLI's default location for this cwd.
-    expect(manager.usesDefaultSessionDir()).toBe(false);
+    // Belt and braces: the manager must not write entries anywhere. (Until pi 1.8.0 this
+    // asked `usesDefaultSessionDir()`, which now only says whether a custom session
+    // directory was given — true for every in-memory manager, so it no longer tells
+    // anything about persistence.)
+    expect(manager.isPersisted()).toBe(false);
   });
 
   it('the agent runner constructs its session with inMemory()', () => {
