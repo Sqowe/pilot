@@ -1,9 +1,11 @@
 # Cache warming per Model Set
 
 **Created:** 2026-12-07
-**Status:** **Implemented 2026-12-07, external review APPROVED (§7), not committed.** Q1–Q4
-decided (§5); every new guard checked to fail when its code is removed (§6–§7). Plan sections
-(§2–§4) are kept as written; §6 records where the build differs.
+**Status:** **Committed 2026-12-07** on `sqowe/release` as `dfa4ce18`, after `fa5df3fe`
+(`package.json` aligned to a refreshed lock file, committed separately). External review
+APPROVED (§7). Not pushed, not built; the manual pass (§6) is open. Q1–Q4 decided (§5); every
+new guard checked to fail when its code is removed (§6–§7). Plan sections (§2–§4) are kept as
+written; §6 records where the build differs.
 **Author:** AI-assisted session
 **Baseline:** `sqowe/release` at `8fc9475b` (app 1.7.0, pi 1.8.0).
 **Related:** [`pi-sdk-180-uplift-and-adoption-plan.md`](./pi-sdk-180-uplift-and-adoption-plan.md)

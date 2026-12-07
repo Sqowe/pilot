@@ -109,10 +109,11 @@ whose new default sends paid requests after each answer, and moved `openai` to
 the 1.3.0 uplift and its open items are tracked in
 [`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/pi-sdk-130-uplift-and-adoption-plan.md).
 
-- **Cache warming per Model Set — implemented, not committed:** a `cacheWarming` field on
-  each set (`off` / `streaming` / `idle`, default `streaming`), shown only for models pi
-  can warm, `idle` offered for Custom endpoints too, each repeat written to the app log at
-  `COST`; deleting a chat disposes its pi session. External review approved; manual pass still open. Design:
+- **Cache warming per Model Set — committed (`dfa4ce18`, not pushed or built):** a
+  `cacheWarming` field on each set (`off` / `streaming` / `idle`, default `streaming`), shown
+  only for models pi can warm, `idle` offered for Custom endpoints too, each repeat written
+  to the app log at `COST`; deleting a chat disposes its pi session. External review
+  approved; manual pass still open. Design:
   [`docs/design/cache-warming-per-model-set.md`](docs/design/cache-warming-per-model-set.md).
 
 - **Item P — first:** ~~lock down what pi's resource loader loads from the workspace~~
