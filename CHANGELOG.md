@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Dependencies refreshed within their ranges, and `package.json` brought in line with them:
+  `electron-builder` 26.18.1, `vite` 7.3.8, `ws` 8.23.1, `i18next` 25.10.10, KaTeX 0.16.47,
+  `zod` 4.6.7, `@hono/node-server` 2.1.11 (a dependency of the MCP SDK) and `undici`
+  7.30.5.
+
 ## [1.7.0] - 2026-12-07
 
 ### Added

@@ -49,7 +49,7 @@ These power significant end-user features — remote channels, persistence, auto
 | `@slack/bolt`             | 4.7.0        | Slack app framework — Socket Mode and webhook handling.                                 |
 | `@slack/web-api`          | 7.15.1       | Slack Web API client (paired with Bolt).                                                |
 | `ngrok`                   | 5.0.0-beta.2 | Tunnel manager — exposes the gateway so Slack/Feishu webhooks can reach it.             |
-| `ws`                      | 8.21.0       | WebSocket server for the Remote Gateway. Security-sensitive.                            |
+| `ws`                      | 8.23.1       | WebSocket server for the Remote Gateway. Security-sensitive.                            |
 | `chokidar`                | 4.0.3        | File watcher powering Skills hot-reload.                                                |
 | `react`                   | 18.3.1       | Entire renderer UI framework. React 19 is out — major uplift candidate.                 |
 | `react-dom`               | 18.3.1       | Locked in step with `react`.                                                            |
@@ -77,9 +77,9 @@ Commodity libraries with stable APIs. Uplift when convenient, or for security pa
 | `remark-math`                      | 6.0.0     | Math block parsing.                                            |
 | `rehype-katex`                     | 7.0.1     | KaTeX rendering bridge.                                        |
 | `rehype-sanitize`                  | 6.0.0     | **Security-relevant** — sanitizes LLM HTML output against XSS. |
-| `katex`                            | 0.16.45   | Math typesetting engine.                                       |
+| `katex`                            | 0.16.47   | Math typesetting engine.                                       |
 | `highlight.js`                     | 11.11.1   | Syntax highlighting for code blocks.                           |
-| `i18next`                          | 25.10.1   | Translation engine.                                            |
+| `i18next`                          | 25.10.10  | Translation engine.                                            |
 | `react-i18next`                    | 16.6.0    | React bindings for i18next.                                    |
 | `i18next-browser-languagedetector` | 8.2.1     | Auto-detects user language.                                    |
 | `lucide-react`                     | 0.468.0   | Icon set.                                                      |
@@ -118,7 +118,7 @@ critical. Each is left on purpose, and none is reachable the way the app uses th
 | --------------------------------------------------------------------------------------------------------- | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ngrok` 5.0.0-beta.2 — command injection (GHSA-qr28-p3wr-mxq3)                                            | runtime                       | No fixed release. The shell call is `getVersion()` (`exec` of a string built from `binPath`); `tunnel-manager.ts` never calls it — `authtoken()` and `connect()` spawn ngrok with an argument array. Fix: swap to `@ngrok/ngrok`.                           |
 | `extract-zip` 2.0.1 — symlink path traversal (×2), `uuid` 8.3.2 — buffer bounds (v3/v5/v6)                | runtime, via `ngrok`          | No fixed `extract-zip`. It unpacks the binary ngrok downloads over HTTPS on the first tunnel start; ngrok uses uuid v4 only. Both go with the `@ngrok/ngrok` swap.                                                                                          |
-| `katex` 0.16.45 — prototype pollution can bypass `trust` (low; `rehype-katex`, `remark-math` list it too) | runtime                       | Needs `Object.prototype` already polluted elsewhere. Fixed in 0.18.2, but 0.18.0 prefixes KaTeX's internal CSS classes and `rehype-katex` 7.0.1 still asks for `^0.16` — an override plus a check of rendered math (`tests/message-markdown-math.test.ts`). |
+| `katex` 0.16.47 — prototype pollution can bypass `trust` (low; `rehype-katex`, `remark-math` list it too) | runtime                       | Needs `Object.prototype` already polluted elsewhere. Fixed in 0.18.2, but 0.18.0 prefixes KaTeX's internal CSS classes and `rehype-katex` 7.0.1 still asks for `^0.16` — an override plus a check of rendered math (`tests/message-markdown-math.test.ts`). |
 | `braces`, `micromatch`, `fast-glob`, `chokidar`, `postcss-selector-parser` and their chains               | dev (tailwind 3, ts-eslint 7) | No fixed `braces` 3.x. Build tooling only, fed our own files. Fixed only by the tailwind 4 and typescript-eslint 8 migrations.                                                                                                                              |
 | `sprintf-js` 1.1.3 — DoS via precision specifiers, through `global-agent` 3 → `roarr`                     | build (`@electron/get`)       | No fixed release. `onnxruntime-node` 1.30 moved to `global-agent` 4.1, which no longer uses it.                                                                                                                                                             |
 

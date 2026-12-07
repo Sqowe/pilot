@@ -235,8 +235,8 @@
     {
       "name": "ws",
       "tier": "tier_2_platform",
-      "installed_version": "8.21.0",
-      "declared_range": "^8.21.0",
+      "installed_version": "8.23.1",
+      "declared_range": "^8.23.1",
       "role": "WebSocket server for the Remote Gateway \u2014 how external web clients connect to the agent runtime.",
       "primary_callsites": ["src/main/remote/gateway.ts"],
       "npm_url": "https://www.npmjs.com/package/ws",
@@ -403,8 +403,8 @@
     {
       "name": "katex",
       "tier": "tier_3_supporting",
-      "installed_version": "0.16.45",
-      "declared_range": "^0.16.45",
+      "installed_version": "0.16.47",
+      "declared_range": "^0.16.47",
       "role": "Math typesetting engine used by rehype-katex.",
       "primary_callsites": ["src/renderer/components/MessageCard.tsx"],
       "npm_url": "https://www.npmjs.com/package/katex",
@@ -431,8 +431,8 @@
     {
       "name": "i18next",
       "tier": "tier_3_supporting",
-      "installed_version": "25.10.1",
-      "declared_range": "^25.10.1",
+      "installed_version": "25.10.10",
+      "declared_range": "^25.10.10",
       "role": "Translation engine for EN/ZH UI localization.",
       "primary_callsites": ["src/renderer/i18n/**"],
       "npm_url": "https://www.npmjs.com/package/i18next",
