@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.2] - 2026-12-07
+
+### Added
+
+- **Code blocks can wrap long lines.** Each code block in a reply has a "Wrap long lines"
+  button next to "Copy code". It switches wrapping on or off for every code block at once,
+  and the choice is kept after a restart; it is off by default. Wrapping keeps indentation
+  and also breaks paths and links that have no spaces. It only changes what is shown:
+  copying still gives the original lines. Both buttons have labels for screen readers, and
+  they also appear when reached with the keyboard, not only on hover.
+
+### Fixed
+
+- **A code block that names no language is shown as a code block.** It used to look like
+  inline code, without a frame or a copy button, and a long line in it widened the whole
+  chat, which then had to be scrolled sideways. It now has its frame, its buttons and its
+  own scrolling, and its text is no longer coloured as if it were in a guessed language.
+  Code blocks in the agent's thinking get the same frame and buttons.
+
 ## [1.7.1] - 2026-12-07
 
 ### Added
@@ -1034,7 +1053,8 @@ First stable release of the 3.3.x series. Graduated from 9 beta releases with 30
 
 - Initial release of Open Cowork — open-source AI agent desktop app with one-click install for Windows and macOS
 
-[Unreleased]: https://github.com/sqowe/pilot/compare/v1.7.1...HEAD
+[Unreleased]: https://github.com/sqowe/pilot/compare/v1.7.2...HEAD
+[1.7.2]: https://github.com/sqowe/pilot/compare/v1.7.1...v1.7.2
 [1.7.1]: https://github.com/sqowe/pilot/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/sqowe/pilot/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sqowe/pilot/compare/v1.6.1...v1.6.2
