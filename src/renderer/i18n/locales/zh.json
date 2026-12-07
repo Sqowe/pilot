@@ -404,6 +404,14 @@
       "xhigh": "超高",
       "max": "最大"
     },
+    "cacheWarming": "提示缓存预热",
+    "cacheWarmingHint": "通过以单个 token 的回答重复最后一次请求，防止服务商的提示缓存过期。每次重复都是一次付费请求；只有在预计节省多于花费时，pi 才会发送。",
+    "cacheWarmingCustomHint": "pi 按其目录中该模型的价格估算节省，而不是按此端点的实际收费。",
+    "cacheWarmingOption": {
+      "off": "关闭",
+      "streaming": "回答期间",
+      "idle": "回答后也继续（最多 30 分钟）"
+    },
     "testError": {
       "missing_key": "请填写 API Key",
       "ollama_loading": "Ollama 正在将模型加载到内存中，大型模型可能需要 30–120 秒，请稍候后重试。"

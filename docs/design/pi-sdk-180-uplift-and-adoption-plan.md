@@ -6,7 +6,8 @@ external review approved. MiniMax-M4 added through an app-side catalogue supplem
 Committed on `sqowe/release`: `d3578cae` (uplift and MiniMax-M4), `e287b79f` (M4 output
 limit, found in the manual pass), `b200f6e0` (release 1.7.0). Not pushed, not built; the
 manual pass is in progress (§10). The follow-up (cache warming per Model Set, §8) is
-planned, not started.
+implemented, external review approved, not committed:
+[`cache-warming-per-model-set.md`](./cache-warming-per-model-set.md).
 **Author:** AI-assisted session
 **Baseline before:** 1.4.0 · **after:** 1.8.0 — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` pinned exactly in `package.json`; `pi-agent-core`,
@@ -271,7 +272,10 @@ All green on 1.8.0.
 (the only caller is the cwd change, `src/main/session/session-manager.ts:1532`). The pi
 session stays in the runner's cache until 50 newer chats push it out or the app quits —
 memory held for a chat that no longer exists. With `'idle'` warming it would also keep
-paying for the deleted chat. Not fixed in the uplift; it is the first item of §8.
+paying for the deleted chat. Not fixed in the uplift; it is the first item of §8. **Fixed
+with §8** (not committed): both delete paths call `clearSdkSession`, and a run stopped
+before its request goes out drops the session it created
+([`cache-warming-per-model-set.md`](./cache-warming-per-model-set.md) §3, Step 1).
 
 ### 7.2 The repeats are invisible
 
@@ -280,7 +284,13 @@ the runner subscribes to the session but ignores that event. With `'streaming'` 
 concerns only long runs (a run longer than 4.5 minutes, such as a permission dialog left
 open); with `'idle'` it would be every answer. §8 writes each one to the app log.
 
-## 8. Next: cache warming per Model Set (planned)
+## 8. Next: cache warming per Model Set (implemented, not committed)
+
+Built as below, with the details in
+[`cache-warming-per-model-set.md`](./cache-warming-per-model-set.md). One correction to §3.1
+found there: five of the 35 warmable models have no `forceAdaptiveThinking`
+(`claude-haiku-4-5` and `claude-opus-4-5` with their dated ids, `github-copilot/claude-haiku-4.5`),
+so pi warms them only with thinking off.
 
 Decided with the user on 2026-12-07: a per-set choice, `'idle'` offered for Custom
 endpoints too, each repeat written to the app log (no display in the chat).

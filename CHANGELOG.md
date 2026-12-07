@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Each model set chooses how the provider's prompt cache is kept warm.** For models whose
+  cache the agent SDK can keep warm — Claude on Anthropic, GitHub Copilot and Radius, and a
+  custom endpoint serving one of those models — the model set has a "Prompt cache warming"
+  setting: off; while answering (the default, and what every existing set keeps); or also
+  after the answer, for up to 30 minutes. The SDK keeps the cache by repeating the last
+  request with a one-token answer, and sends a repeat only when it expects it to save more
+  than it costs; for a custom endpoint it judges that by its own catalogue's prices, not by
+  what the endpoint charges. Each repeat is a paid request the chat does not show, so each
+  one is now written to the app log with its chat, model and cost, whether or not detailed
+  logs are on. A change applies at once to the chats last run on that set.
+
+### Fixed
+
+- **Deleting a chat now closes its agent session.** The session used to stay in memory until
+  50 newer chats pushed it out or the app quit. A chat stopped — or deleted — while its
+  request was still being prepared no longer sends that request, and a message sent right
+  after Stop is no longer affected by what the stopped one was still doing, such as
+  switching the model.
+
 ### Changed
 
 - Dependencies refreshed within their ranges, and `package.json` brought in line with them:

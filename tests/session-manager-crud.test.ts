@@ -37,6 +37,8 @@ vi.mock('../src/main/claude/agent-runner', () => ({
   ClaudeAgentRunner: class {
     run = vi.fn();
     cancel = vi.fn();
+    clearSdkSession = vi.fn();
+    applyCacheWarmingModes = vi.fn();
     handleQuestionResponse = vi.fn();
   },
 }));
@@ -418,5 +420,57 @@ describe('SessionManager.deleteSession cache eviction', () => {
     // Cache should have been evicted — DB should be hit again on next call
     manager.getMessages('s1');
     expect(db.messages.getBySessionId).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ------------------------------------------------------------------
+// deleting a chat disposes its pi session
+// ------------------------------------------------------------------
+describe('deleting a chat disposes its pi session', () => {
+  // Left in the runner's cache, the pi session of a deleted chat would hold memory and, with
+  // cache warming on, keep sending paid requests for a chat that no longer exists.
+  type RunnerDouble = {
+    cancel: ReturnType<typeof vi.fn>;
+    clearSdkSession: ReturnType<typeof vi.fn>;
+  };
+  const runnerOf = (manager: SessionManager) =>
+    (manager as unknown as { agentRunner: RunnerDouble }).agentRunner;
+
+  it('deleteSession stops the run, then clears the pi session', async () => {
+    const manager = new SessionManager(makeDb(), vi.fn());
+    const runner = runnerOf(manager);
+
+    await manager.deleteSession('s1');
+
+    expect(runner.clearSdkSession).toHaveBeenCalledWith('s1');
+    expect(runner.cancel.mock.invocationCallOrder[0]).toBeLessThan(
+      runner.clearSdkSession.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('batchDeleteSessions clears the pi session of every chat', async () => {
+    const db = makeDb({
+      raw: { transaction: (fn: () => void) => fn },
+    } as unknown as Partial<DatabaseInstance>);
+    const manager = new SessionManager(db, vi.fn());
+    const runner = runnerOf(manager);
+
+    await manager.batchDeleteSessions(['s1', 's2', 's3']);
+
+    expect(runner.clearSdkSession.mock.calls).toEqual([['s1'], ['s2'], ['s3']]);
+  });
+});
+
+describe('SessionManager.applyCacheWarmingModes', () => {
+  it("hands the sets to the runner, which brings the open chats' pi sessions in line", () => {
+    const manager = new SessionManager(makeDb(), vi.fn());
+    const runner = (
+      manager as unknown as { agentRunner: { applyCacheWarmingModes: ReturnType<typeof vi.fn> } }
+    ).agentRunner;
+    const sets = [{ id: 'default', cacheWarming: 'off' }];
+
+    manager.applyCacheWarmingModes(sets);
+
+    expect(runner.applyCacheWarmingModes).toHaveBeenCalledWith(sets);
   });
 });

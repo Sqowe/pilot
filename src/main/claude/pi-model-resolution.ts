@@ -1,4 +1,5 @@
 import type { Api, Model, ModelThinkingLevel } from '@earendil-works/pi-ai';
+import { getPromptCacheTtlMs } from '@earendil-works/pi-ai';
 // `getModel` moved off the pi-ai root entrypoint to `/compat` in 0.80.0.
 import {
   getModel,
@@ -7,7 +8,7 @@ import {
   getSupportedThinkingLevels,
   clampThinkingLevel,
 } from '@earendil-works/pi-ai/compat';
-import { isOfficialOpenAIBaseUrl } from '../config/auth-utils';
+import { isOfficialOpenAIBaseUrl, normalizeOpenAICompatibleBaseUrl } from '../config/auth-utils';
 import { log, logWarn } from '../utils/logger';
 import { THINKING_LEVELS } from '../../shared/thinking-levels';
 import { getCachedProviderCatalogSync } from '../config/provider-catalog-native';
@@ -607,6 +608,71 @@ export function applyPiModelRuntimeOverrides(
   }
 
   return nextModel;
+}
+
+/** What a chat runs on: the active set's provider and model, and its credential's address. */
+export interface ChatModelSelection {
+  provider: string;
+  customProtocol?: string;
+  baseUrl?: string;
+}
+
+/**
+ * How the agent runner looks a chat's model up in pi's registry: the route protocol, the base
+ * URL as it is sent, and the lookup options built from them. Shared with the Settings
+ * handlers that describe a model (`config.getCacheWarmingSupport`), so both resolve the
+ * same model for the same set.
+ */
+export function chatModelLookup(selection: ChatModelSelection): {
+  configProtocol: string;
+  effectiveBaseUrl: string | undefined;
+  options: PiModelLookupOptions;
+} {
+  const configProtocol = resolvePiRouteProtocol(selection.provider, selection.customProtocol);
+  // Normalize base URL for OpenAI-compatible providers (strips copy-pasted endpoint suffixes)
+  const rawBaseUrl = selection.baseUrl?.trim() || undefined;
+  const effectiveBaseUrl =
+    configProtocol === 'openai' && selection.provider !== 'ollama'
+      ? normalizeOpenAICompatibleBaseUrl(rawBaseUrl) || rawBaseUrl
+      : rawBaseUrl;
+  return {
+    configProtocol,
+    effectiveBaseUrl,
+    options: {
+      configProvider: configProtocol,
+      customBaseUrl: effectiveBaseUrl,
+      rawProvider: selection.provider,
+      customProtocol: selection.customProtocol,
+    },
+  };
+}
+
+/**
+ * Whether pi warms this model's prompt cache: pi's own rule — the model has a cache lifetime
+ * for the retention a request uses (`getPromptCacheTtlMs`, pi-ai/dist/cache-warming.js:26-33,
+ * 1.8.0), which needs `promptCache` in its catalogue entry. A synthetic model never has one.
+ */
+export function modelSupportsCacheWarming(model: Model<Api>): boolean {
+  // No request options: the app sets no `cacheRetention`, so pi uses its default retention
+  // (short, or long under PI_CACHE_RETENTION=long) — what this call reads too.
+  return getPromptCacheTtlMs(model, undefined) !== undefined;
+}
+
+/**
+ * Whether pi would warm the prompt cache of a chat run on this model, resolved the way the
+ * runner resolves it (`chatModelLookup`). A model missing from pi's registry runs as a
+ * synthetic model, which pi never warms.
+ */
+export function resolveCacheWarmingSupport(
+  selection: ChatModelSelection & { model: string }
+): boolean {
+  try {
+    const model = resolvePiRegistryModel(selection.model, chatModelLookup(selection).options);
+    return model !== undefined && modelSupportsCacheWarming(model);
+  } catch (err) {
+    logWarn('[pi-model-resolution] resolveCacheWarmingSupport failed for', selection.model, err);
+    return false;
+  }
 }
 
 export function resolvePiRegistryModel(

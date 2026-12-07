@@ -406,6 +406,14 @@
       "xhigh": "Extra magas",
       "max": "Maximum"
     },
+    "cacheWarming": "Prompt-gyorsítótár melegen tartása",
+    "cacheWarmingHint": "Megakadályozza, hogy a szolgáltató prompt-gyorsítótára lejárjon: megismétli az utolsó kérést egy egytokenes válasszal. Minden ismétlés fizetős kérés; a pi csak akkor küldi el, ha többet vár megtakarítani, mint amennyibe kerül.",
+    "cacheWarmingCustomHint": "A pi a megtakarítást a saját katalógusa szerinti árak alapján becsüli erre a modellre, nem aszerint, amit ez a végpont felszámol.",
+    "cacheWarmingOption": {
+      "off": "Kikapcsolva",
+      "streaming": "Válasz közben",
+      "idle": "A válasz után is (legfeljebb 30 percig)"
+    },
     "testError": {
       "missing_key": "API kulcs szükséges",
       "ollama_loading": "Az Ollama tölti a modellt a memóriába. Nagy modellek 30–120 másodpercet is igénybe vehetnek. Várjon és próbálja újra."

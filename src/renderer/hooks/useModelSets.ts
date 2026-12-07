@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import { useTranslation } from 'react-i18next';
 import type {
   AppConfig,
+  CacheWarmingMode,
   CustomProtocolType,
   ModelThinkingLevel,
   ProviderPresets,
@@ -72,8 +73,14 @@ export function useModelSets(options: UseModelSetsOptions) {
   const [state, dispatch] = useReducer(modelSetsReducer, undefined, () =>
     createModelSetsState(initialConfig, FALLBACK_PROVIDER_PRESETS)
   );
-  const { configSets, activeConfigSetId, draft, pendingConfigSetAction, thinkingCapabilities } =
-    state;
+  const {
+    configSets,
+    activeConfigSetId,
+    draft,
+    pendingConfigSetAction,
+    thinkingCapabilities,
+    cacheWarmingSupport,
+  } = state;
 
   // The catalogue the draft was hydrated against. Kept in a ref, assigned during
   // render: a load applies the config in the same pass that delivers the
@@ -186,6 +193,34 @@ export function useModelSets(options: UseModelSetsOptions) {
     };
   }, [capabilityProvider, capabilityModel, capabilityProtocol, capabilityBaseUrl]);
 
+  // Whether pi can warm this model's prompt cache — the cache-warming field shows only then.
+  // Same inputs as the thinking query; main resolves the model the way the runner does.
+  useEffect(() => {
+    if (!isElectron) return;
+    if (!capabilityModel) {
+      dispatch({ type: 'SET_CACHE_WARMING_SUPPORT', payload: null });
+      return;
+    }
+    let cancelled = false;
+    window.electronAPI.config
+      .getCacheWarmingSupport({
+        provider: capabilityProvider,
+        model: capabilityModel,
+        customProtocol: capabilityProtocol,
+        baseUrl: capabilityBaseUrl || undefined,
+      })
+      .then((support) => {
+        if (!cancelled) dispatch({ type: 'SET_CACHE_WARMING_SUPPORT', payload: support.supported });
+      })
+      .catch(() => {
+        // Unknown, not unsupported: the field is hidden either way, the stored mode is kept.
+        if (!cancelled) dispatch({ type: 'SET_CACHE_WARMING_SUPPORT', payload: null });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [capabilityProvider, capabilityModel, capabilityProtocol, capabilityBaseUrl]);
+
   // Level to render as active. The stored `thinkingLevel` is the user's intent and
   // is kept verbatim; what the current model can actually honour is derived here so
   // the highlighted segment matches what agent-runner will send. Purely presentational
@@ -257,6 +292,10 @@ export function useModelSets(options: UseModelSetsOptions) {
 
   const setThinkingLevel = useCallback((value: ModelThinkingLevel) => {
     dispatch({ type: 'SET_THINKING_LEVEL', payload: value });
+  }, []);
+
+  const setCacheWarming = useCallback((value: CacheWarmingMode) => {
+    dispatch({ type: 'SET_CACHE_WARMING', payload: value });
   }, []);
 
   /** Treat the draft as saved without a round trip — for a save done elsewhere. */
@@ -450,6 +489,7 @@ export function useModelSets(options: UseModelSetsOptions) {
     draft,
     thinkingCapabilities,
     effectiveThinkingLevel,
+    cacheWarmingSupport,
     hasUnsavedChanges,
     isSaving: state.isSaving,
     isMutatingConfigSet: state.isMutatingConfigSet,
@@ -464,6 +504,7 @@ export function useModelSets(options: UseModelSetsOptions) {
     setContextWindow,
     setMaxTokens,
     setThinkingLevel,
+    setCacheWarming,
     markSaved,
     setPendingConfigSetAction,
     saveSet,

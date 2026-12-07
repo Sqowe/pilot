@@ -62,7 +62,11 @@ import {
 } from './config/config-store';
 import { getFullProviderCatalog } from './config/provider-catalog-native';
 import { listOllamaModels } from './config/ollama-api';
-import { resolveThinkingCapabilities, resolvePiModelString } from './claude/pi-model-resolution';
+import {
+  resolveCacheWarmingSupport,
+  resolveThinkingCapabilities,
+  resolvePiModelString,
+} from './claude/pi-model-resolution';
 import type { ThinkingCapabilities } from './claude/pi-model-resolution';
 import { applyLocalDevPath, isBasePathSet, getEffectivePath } from './utils/path-env';
 import { applyConfigHttpProxy } from './utils/http-proxy';
@@ -2051,6 +2055,9 @@ const syncConfigAfterMutation = async (previousConfig: AppConfig) => {
     if (shouldReloadRunner) {
       sessionManager.reloadConfig();
     }
+    // Open chats follow their set's cache-warming mode at once (not only with their next
+    // message), so a stricter mode stops repeats already scheduled.
+    sessionManager.applyCacheWarmingModes(updatedConfig.configSets);
     if (shouldReloadSandbox) {
       await sessionManager
         .reloadSandbox()
@@ -2360,6 +2367,36 @@ ipcMain.handle(
     } catch (err) {
       logWarn('[Config] getThinkingLevels error:', err);
       return { supportsThinking: false, levels: ['off'] };
+    }
+  }
+);
+
+// Whether pi would warm the prompt cache of a chat on this model — the Model Sets form shows
+// the cache-warming field only then. Resolved the way the runner resolves a chat's model
+// (`chatModelLookup`), not the way the thinking handler above does.
+ipcMain.handle(
+  'config.getCacheWarmingSupport',
+  (
+    _event,
+    payload: {
+      provider: string;
+      model: string;
+      customProtocol?: string;
+      baseUrl?: string;
+    }
+  ): { supported: boolean } => {
+    try {
+      return {
+        supported: resolveCacheWarmingSupport({
+          provider: payload.provider,
+          customProtocol: payload.customProtocol,
+          baseUrl: payload.baseUrl,
+          model: payload.model,
+        }),
+      };
+    } catch (err) {
+      logWarn('[Config] getCacheWarmingSupport error:', err);
+      return { supported: false };
     }
   }
 );

@@ -70,6 +70,7 @@ interface AgentRunner {
   cancel(sessionId: string): void;
   clearSdkSession?(sessionId: string): void;
   clearAllSdkSessions?(): void;
+  applyCacheWarmingModes?(sets: ReadonlyArray<{ id: string; cacheWarming?: unknown }>): void;
 }
 
 const WORKSPACE_MOUNT_VIRTUAL_PATH = '/mnt/workspace';
@@ -221,6 +222,15 @@ export class SessionManager {
    */
   reloadConfig(): void {
     log('[SessionManager] API config changed — will apply on next query');
+  }
+
+  /**
+   * Apply the Model Sets' cache-warming modes to the chats' open pi sessions now, not with
+   * their next message: a session left warming after its answer must follow a stricter mode
+   * at once. Called after every config change (index.ts, `syncConfigAfterMutation`).
+   */
+  applyCacheWarmingModes(sets: ReadonlyArray<{ id: string; cacheWarming?: unknown }>): void {
+    this.agentRunner?.applyCacheWarmingModes?.(sets);
   }
 
   /**
@@ -1396,6 +1406,9 @@ export class SessionManager {
 
     // Stop if running
     this.stopSession(sessionId);
+    // Dispose the chat's pi session. Left in the runner's cache it would hold memory for a chat
+    // that no longer exists and, with cache warming on, keep sending paid requests for it.
+    this.agentRunner.clearSdkSession?.(sessionId);
 
     // Sync and cleanup sandbox if it exists for this session
     if (SandboxSync.hasSession(sessionId)) {
@@ -1436,6 +1449,8 @@ export class SessionManager {
     // Stop sessions and clean up sandboxes first (async, cannot run inside SQLite transaction)
     for (const sessionId of sessionIds) {
       this.stopSession(sessionId);
+      // See deleteSession: the pi session goes with the chat.
+      this.agentRunner.clearSdkSession?.(sessionId);
       if (SandboxSync.hasSession(sessionId)) {
         try {
           await SandboxSync.syncAndCleanup(sessionId);

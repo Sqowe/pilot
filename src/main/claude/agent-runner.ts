@@ -20,13 +20,20 @@ import {
   type AgentSession as PiAgentSession,
   type ToolDefinition,
 } from '@earendil-works/pi-coding-agent';
-import type { ImageContent as PiImageContent, ModelThinkingLevel } from '@earendil-works/pi-ai';
+import type {
+  Api,
+  ImageContent as PiImageContent,
+  Model,
+  ModelThinkingLevel,
+} from '@earendil-works/pi-ai';
 import { Type } from 'typebox';
 import { getSharedModelRuntime, type ModelRuntime } from './shared-auth';
 import { formatTokenCount, normalizeTokenUsage } from './token-usage-utils';
 import { readPiDurationMs } from './pi-durations';
 import { createPiResourceLoader } from './pi-resource-loader';
 import { piSessionSettings } from './pi-session-settings';
+import { reconcileCacheWarmingModes, subscribeCacheWarmLog } from './pi-cache-warming';
+import { type CacheWarmingSetting, normalizeCacheWarmingMode } from '../../shared/cache-warming';
 import { assembleSkillPaths } from './skill-paths';
 import { buildMcpServerDirectory, planCachedSessionMcpTools } from './session-mcp-tools';
 
@@ -144,7 +151,6 @@ import {
 } from '../utils/workspace-system-prompt';
 import { assembleUserPrompt } from '../prompts/prompt-loader';
 import { enrichToolErrorWithThinking, selectThinkingSource } from './tool-error-enrichment';
-import { normalizeOpenAICompatibleBaseUrl } from '../config/auth-utils';
 import { getCachedProviderCatalogSync } from '../config/provider-catalog-native';
 import { getCatalogEntry } from '../../shared/provider-catalog';
 import { resolveMessageEndPayload, toUserFacingErrorText } from './agent-runner-message-end';
@@ -156,11 +162,11 @@ import {
   applyPiModelRuntimeOverrides,
   buildSyntheticPiModel,
   resolvePiRegistryModel,
-  resolvePiRouteProtocol,
   resolveSyntheticPiModelFallback,
   resolveRuntimeApiKeyProviders,
   clampThinkingLevelForModel,
   applyRegistryReasoningTraits,
+  chatModelLookup,
 } from './pi-model-resolution';
 import { buildPiSessionRuntimeSignature } from './pi-session-runtime';
 import { ThinkTagStreamParser } from './think-tag-parser';
@@ -554,8 +560,18 @@ interface AgentRunnerOptions {
 
 interface CachedPiSession {
   session: PiAgentSession;
+  /** The model the session is on — recorded after each switch from `session.model`. */
   modelId: string;
+  /**
+   * A model switch still in flight (`switchCachedSessionModel`). The next switch waits for it,
+   * so switches on one session happen one at a time, in order.
+   */
+  modelSwitch?: Promise<void>;
   thinkingLevel: string;
+  /** The Model Set the chat last ran on — the one whose cache-warming mode it follows. */
+  configSetId?: string;
+  /** The cache-warming mode the pi session has now. */
+  cacheWarming: CacheWarmingSetting;
   runtimeSignature: string;
   skillsSignature?: string;
   /** Mutable cwd reference — updated on each prompt call so the
@@ -679,6 +695,88 @@ export class ClaudeAgentRunner {
     if (handle) {
       clearTimeout(handle);
       this.activityTimeoutHandles.delete(sessionId);
+    }
+  }
+
+  /**
+   * Put a cached session on `model`, one switch at a time.
+   *
+   * pi's `setModel()` awaits an auth check before it changes the model, so a switch can still
+   * be in flight when its run is stopped and a newer run of the chat reuses the session. The
+   * newer run therefore waits for any switch in flight, then compares with the model the
+   * session is actually on (`session.model`) — not with what an earlier run asked for — and
+   * switches only if that differs. Every switch, finished or failed, records the session's
+   * real model in `modelId`, whichever run started it.
+   */
+  private async switchCachedSessionModel(entry: CachedPiSession, model: Model<Api>): Promise<void> {
+    while (entry.modelSwitch) await entry.modelSwitch;
+    // From here to setModel() nothing awaits, so no other switch can start in between.
+    if (entry.session.model?.id === model.id) {
+      entry.modelId = model.id;
+      return;
+    }
+    logCtx('[ClaudeAgentRunner] Model changed, hot-swapping:', entry.modelId, '→', model.id);
+    const switching = entry.session.setModel(model);
+    const settled: Promise<void> = switching
+      .then(
+        () => undefined,
+        () => undefined
+      )
+      .then(() => {
+        entry.modelId = entry.session.model?.id ?? entry.modelId;
+        if (entry.modelSwitch === settled) entry.modelSwitch = undefined;
+      });
+    entry.modelSwitch = settled;
+    await switching;
+  }
+
+  /**
+   * Give a cached session the cache-warming mode its set holds **now**. Read from the config
+   * store at this point, with no await before the mode is applied — not taken from the snapshot
+   * `run()` read at its start: a set saved while the run was being prepared would otherwise be
+   * overwritten by the older mode, or a new session cached with it after `applyCacheWarmingModes`
+   * had already run. A set deleted meanwhile leaves the run's own mode (`fallback`).
+   */
+  private syncCacheWarmingMode(sessionId: string, fallback: CacheWarmingSetting): void {
+    const entry = this.piSessions.get(sessionId);
+    if (!entry) return;
+    const set = configStore.getAll().configSets.find((s) => s.id === entry.configSetId);
+    const mode = set ? normalizeCacheWarmingMode(set.cacheWarming) : fallback;
+    if (entry.cacheWarming === mode) return;
+    // In place, never by recreating the session: that would drop the history pi holds and the
+    // very cache the user pays to keep.
+    logCtx('[ClaudeAgentRunner] Cache warming changed, switching:', entry.cacheWarming, '→', mode);
+    entry.session.setCacheWarmingMode(mode);
+    entry.cacheWarming = mode;
+  }
+
+  /**
+   * Bring cached sessions in line with the Model Sets as they are now: a session whose set
+   * holds another cache-warming mode changes mode in place (`setCacheWarmingMode`; pi stops
+   * repeats the new mode does not allow at once). Called after every config change.
+   */
+  applyCacheWarmingModes(sets: ReadonlyArray<{ id: string; cacheWarming?: unknown }>): void {
+    const cached = Array.from(this.piSessions, ([sessionId, entry]) => ({
+      sessionId,
+      configSetId: entry.configSetId,
+      cacheWarming: entry.cacheWarming,
+    }));
+    for (const change of reconcileCacheWarmingModes(cached, sets)) {
+      const entry = this.piSessions.get(change.sessionId);
+      if (!entry) continue;
+      try {
+        entry.session.setCacheWarmingMode(change.to);
+        entry.cacheWarming = change.to;
+        log(
+          '[ClaudeAgentRunner] Cache warming changed by its Model Set:',
+          change.sessionId,
+          change.from,
+          '→',
+          change.to
+        );
+      } catch (e) {
+        logWarn('[ClaudeAgentRunner] setCacheWarmingMode failed for', change.sessionId, e);
+      }
     }
   }
 
@@ -1721,6 +1819,18 @@ RULES:
       // Older runtimes don't support adjusting EventTarget listener limits — safe to ignore.
     }
     this.activeControllers.set(session.id, controller);
+    // Called right after each await, before the run touches the chat's cached pi session or
+    // sends: once this run is stopped, a newer run of the chat may already have started
+    // (session-manager starts one only when the previous run ended or was stopped, and
+    // stopping aborts this controller), and the cache — its sessions, their model, mode and
+    // set — is that run's. A stopped run therefore leaves the cache alone and sends nothing;
+    // run()'s catch reports it as Cancelled (or as timed out).
+    const stopIfRunStopped = (): void => {
+      if (!controller.signal.aborted) return;
+      const abortError = new Error('Run stopped before its request was sent');
+      abortError.name = 'AbortError';
+      throw abortError;
+    };
 
     // Sandbox isolation state (defined outside try for finally access)
     let sandboxPath: string | null = null;
@@ -2114,25 +2224,19 @@ RULES:
       // Resolve model via pi-ai
       const runtimeConfig = configStore.getAll();
       const modelString = this.getCurrentModelString(runtimeConfig.model);
-      const configProtocol = resolvePiRouteProtocol(
-        runtimeConfig.provider,
-        runtimeConfig.customProtocol
-      );
-
-      // Normalize base URL for OpenAI-compatible providers (strips copy-pasted endpoint suffixes)
-      const rawBaseUrl = runtimeConfig.baseUrl?.trim() || undefined;
-      const effectiveBaseUrl =
-        configProtocol === 'openai' && runtimeConfig.provider !== 'ollama'
-          ? normalizeOpenAICompatibleBaseUrl(rawBaseUrl) || rawBaseUrl
-          : rawBaseUrl;
+      // Shared with Settings (`config.getCacheWarmingSupport`), so both describe one model.
+      const {
+        configProtocol,
+        effectiveBaseUrl,
+        options: modelLookupOptions,
+      } = chatModelLookup({
+        provider: runtimeConfig.provider,
+        customProtocol: runtimeConfig.customProtocol,
+        baseUrl: runtimeConfig.baseUrl,
+      });
 
       let usedSyntheticModel = false;
-      let piModel = resolvePiRegistryModel(modelString, {
-        configProvider: configProtocol,
-        customBaseUrl: effectiveBaseUrl,
-        rawProvider: runtimeConfig.provider,
-        customProtocol: runtimeConfig.customProtocol,
-      });
+      let piModel = resolvePiRegistryModel(modelString, modelLookupOptions);
 
       if (!piModel) {
         usedSyntheticModel = true;
@@ -2539,6 +2643,10 @@ RULES:
       // a different model (or a differently-built synthetic) than the one we run.
       const thinkingLevel: ModelThinkingLevel = clampThinkingLevelForModel(piModel, storedLevel);
       logCtx(`[ClaudeAgentRunner] thinkingLevel stored=${storedLevel} clamped=${thinkingLevel}`);
+      // The active set's cache-warming mode (a set without one runs 'streaming'). The chat
+      // runs on the active set — session-manager moved it there before this run.
+      const cacheWarming = normalizeCacheWarmingMode(allConfig.cacheWarming);
+      const configSetId = allConfig.activeConfigSetId;
 
       // Load workspace-level instructions once per query so the fingerprint is
       // available to the runtime signature below. Reused cached sessions get
@@ -2570,6 +2678,7 @@ RULES:
       // already has conversation history so we only pass the new prompt.
       // For cold starts (new SDK session with existing DB history), we inject
       // a token-budgeted summary of recent history as a preamble.
+      stopIfRunStopped();
       let cachedSession = this.piSessions.get(session.id);
       if (cachedSession && cachedSession.runtimeSignature !== sessionRuntimeSignature) {
         logCtx('[ClaudeAgentRunner] Runtime changed, recreating cached pi session:', session.id);
@@ -2969,21 +3078,16 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
       );
 
       let piSession: PiAgentSession;
+      stopIfRunStopped();
       if (cachedSession) {
         // Reuse existing session — SDK retains full conversation history and handles compaction
         piSession = cachedSession.session;
 
-        // Hot-swap model/thinking if changed — SDK supports this natively
-        if (cachedSession.modelId !== piModel.id) {
-          logCtx(
-            '[ClaudeAgentRunner] Model changed, hot-swapping:',
-            cachedSession.modelId,
-            '→',
-            piModel.id
-          );
-          await piSession.setModel(piModel);
-          cachedSession.modelId = piModel.id;
-        }
+        // Hot-swap model/thinking if changed — SDK supports this natively. The model switch
+        // waits for one still in flight from a stopped run, and compares with the model the
+        // session is really on (switchCachedSessionModel).
+        await this.switchCachedSessionModel(cachedSession, piModel);
+        stopIfRunStopped();
         if (cachedSession.thinkingLevel !== thinkingLevel) {
           logCtx(
             '[ClaudeAgentRunner] Thinking level changed, hot-swapping:',
@@ -2994,6 +3098,8 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
           piSession.setThinkingLevel(thinkingLevel);
           cachedSession.thinkingLevel = thinkingLevel;
         }
+        cachedSession.configSetId = configSetId;
+        this.syncCacheWarmingMode(session.id, cacheWarming);
 
         logCtx('[ClaudeAgentRunner] Reusing cached pi session for:', session.id);
         // Update the mutable cwd reference so the permission hook
@@ -3141,12 +3247,24 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
           // when a session file exists.
           sessionManager: PiSessionManager.inMemory(),
           // Settings pi would otherwise take from its own defaults — among them the
-          // cache-warming mode, whose default since pi 1.5.1 sends paid requests after
-          // the answer (see pi-session-settings.ts).
-          settingsManager: PiSettingsManager.inMemory(piSessionSettings(compactionSettings)),
+          // cache-warming mode, here the active Model Set's (pi's default since 1.5.1 sends
+          // paid requests after the answer; see pi-session-settings.ts).
+          settingsManager: PiSettingsManager.inMemory(
+            piSessionSettings(compactionSettings, cacheWarming)
+          ),
           resourceLoader,
           cwd: effectiveCwd,
         });
+        // Stopped — or the chat deleted — while the session was being created: it never
+        // reaches the cache, so nothing can reuse it empty or keep it warming.
+        if (controller.signal.aborted) {
+          try {
+            newPiSession.dispose();
+          } catch (e) {
+            logWarn('[ClaudeAgentRunner] dispose error for a session created by a stopped run:', e);
+          }
+          stopIfRunStopped();
+        }
         piSession = newPiSession;
 
         // Install permission-gating hook via the SDK's tool_call extension event.
@@ -3170,14 +3288,27 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
             log('[ClaudeAgentRunner] Evicted oldest cached session:', oldestKey);
           }
         }
-        this.piSessions.set(session.id, {
+        const cachedEntry: CachedPiSession = {
           session: piSession,
           modelId: piModel.id,
           thinkingLevel,
+          configSetId,
+          cacheWarming,
           runtimeSignature: sessionRuntimeSignature,
           skillsSignature,
           cwdRef,
+        };
+        this.piSessions.set(session.id, cachedEntry);
+        // One line in the app log per cache-warming repeat, for the session's whole life —
+        // the run's own listener below is gone before the repeats after the answer.
+        subscribeCacheWarmLog(piSession, {
+          chatId: session.id,
+          configSetId: () => cachedEntry.configSetId,
         });
+        // The session was created with the mode read at the start of this run; a save since
+        // then reached only the sessions already cached. Bring this one in line now, before
+        // any await, so every later save finds it in the cache.
+        this.syncCacheWarmingMode(session.id, cacheWarming);
         // Set session CWD for workspace MCP permission policy lookup
         setSessionCwd(session.id, effectiveCwd);
 
@@ -3927,6 +4058,13 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
           );
         }
         // ─── End pre-request overflow guard ──────────────────────────────────
+
+        // Stopped — or the chat deleted — while the request was being prepared (skills, MCP
+        // tools, the resource loader, the guard above): send nothing. Without this the message
+        // still went out after Stop, and to a chat already deleted. A session this run created
+        // is never stopped here: from caching it to this line nothing awaits (a new session has
+        // no messages, so the guard never compacts it).
+        stopIfRunStopped();
 
         const promptResult = await piSession.prompt(
           contextualPrompt,

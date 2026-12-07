@@ -19,6 +19,11 @@ describe('shouldPersistLogLevel', () => {
     expect(shouldPersistLogLevel('AUDIT', false)).toBe(true);
   });
 
+  it('always preserves cost logs — paid requests the chat does not show', () => {
+    expect(shouldPersistLogLevel('COST', true)).toBe(true);
+    expect(shouldPersistLogLevel('COST', false)).toBe(true);
+  });
+
   it('does not initialize a log file when only reading the current path', () => {
     closeLogFile();
     expect(getLogFilePath()).toBeNull();

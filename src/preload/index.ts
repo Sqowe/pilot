@@ -41,6 +41,7 @@ import type {
   MemoryModelCheckResult,
   MemoryRuntimeConfig,
   ThinkingCapabilities,
+  CacheWarmingSupport,
 } from '../renderer/types';
 import type { DiagnosticInput, DiagnosticResult } from '../renderer/types';
 import type { ProviderCatalogEntry } from '../shared/provider-catalog';
@@ -267,6 +268,13 @@ contextBridge.exposeInMainWorld('electronAPI', {
       customProtocol?: string;
       baseUrl?: string;
     }): Promise<ThinkingCapabilities> => ipcRenderer.invoke('config.getThinkingLevels', payload),
+    getCacheWarmingSupport: (payload: {
+      provider: string;
+      model: string;
+      customProtocol?: string;
+      baseUrl?: string;
+    }): Promise<CacheWarmingSupport> =>
+      ipcRenderer.invoke('config.getCacheWarmingSupport', payload),
   },
 
   // Window control methods
@@ -832,6 +840,12 @@ declare global {
           customProtocol?: string;
           baseUrl?: string;
         }) => Promise<ThinkingCapabilities>;
+        getCacheWarmingSupport: (payload: {
+          provider: string;
+          model: string;
+          customProtocol?: string;
+          baseUrl?: string;
+        }) => Promise<CacheWarmingSupport>;
       };
       window: {
         minimize: () => void;

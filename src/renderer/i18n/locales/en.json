@@ -406,6 +406,14 @@
       "xhigh": "Extra High",
       "max": "Max"
     },
+    "cacheWarming": "Prompt cache warming",
+    "cacheWarmingHint": "Keeps the provider's prompt cache from expiring by repeating the last request with a one-token answer. Each repeat is a paid request; pi sends one only when it expects to save more than it costs.",
+    "cacheWarmingCustomHint": "pi estimates the saving from its catalogue's prices for this model, not from what this endpoint charges.",
+    "cacheWarmingOption": {
+      "off": "Off",
+      "streaming": "While answering",
+      "idle": "Also after the answer (up to 30 min)"
+    },
     "testError": {
       "missing_key": "API Key is required",
       "ollama_loading": "Ollama is loading the model into memory. Large models may take 30–120 seconds. Please wait and try again."

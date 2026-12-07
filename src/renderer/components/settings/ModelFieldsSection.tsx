@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Cpu, Edit3, RefreshCw } from 'lucide-react';
 import type { useModelSetForm } from '../../hooks/useModelSetForm';
 import { SearchableCombobox, type ComboboxItem } from '../SearchableCombobox';
+import { CacheWarmingField } from './CacheWarmingField';
 
 interface ModelFieldsSectionProps {
   form: ReturnType<typeof useModelSetForm>;
@@ -166,7 +167,8 @@ export function ModelPickerField({ form }: ModelFieldsSectionProps) {
 
 /**
  * The model of a config set: the model itself (picked or typed), the two token
- * limits where the provider has them, and the thinking level.
+ * limits where the provider has them, the thinking level, and the cache-warming
+ * mode where pi can warm the model (`CacheWarmingField`).
  *
  * Which fields show is read from the provider's catalog entry (`formShape`),
  * with the provider-literal checks kept as the fallback for builtins.
@@ -280,6 +282,8 @@ export function ModelFieldsSection({ form }: ModelFieldsSectionProps) {
           </div>
         )}
       </div>
+
+      <CacheWarmingField form={form} />
     </>
   );
 }

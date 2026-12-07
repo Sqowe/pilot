@@ -170,6 +170,7 @@ describe('listing config sets', () => {
         'contextWindow',
         'enableThinking',
         'thinkingLevel',
+        'cacheWarming',
         'updatedAt',
       ].sort()
     );
@@ -743,6 +744,8 @@ describe('what saving a config set sends', () => {
       maxTokens: 0,
       enableThinking: true,
       thinkingLevel: 'high',
+      // A set saved before the field existed loads as 'streaming' and saves it.
+      cacheWarming: 'streaming',
     });
   });
 

@@ -62,6 +62,7 @@ function set(overrides: Partial<ApiConfigSet>): ApiConfigSet {
     model: 'claude-sonnet-4-6',
     enableThinking: false,
     thinkingLevel: 'off',
+    cacheWarming: 'streaming',
     updatedAt: '2026-01-01T00:00:00.000Z',
     ...overrides,
   };
@@ -421,5 +422,42 @@ describe('the Model Sets tab', () => {
   it('renders with no config at all, and shows a spinner while loading', () => {
     expect(renderTab(SettingsModelSets, null)).toContain('api.saveSettings');
     expect(renderTab(SettingsModelSets, null, true)).toContain('common.loading');
+  });
+});
+
+describe('the cache-warming field on the Model Sets tab', () => {
+  const opus = config({ configSets: [set({ model: 'claude-opus-5-5', cacheWarming: 'idle' })] });
+
+  it('is absent while main has not said pi can warm the model, or said it cannot', () => {
+    expect(renderTab(SettingsModelSets, opus)).not.toContain('api.cacheWarming');
+    expect(renderTab(SettingsModelSets, opus, false, { cacheWarmingSupport: false })).not.toContain(
+      'api.cacheWarming'
+    );
+  });
+
+  it("offers the three modes when pi can warm it, with the set's own mode chosen", () => {
+    const html = renderTab(SettingsModelSets, opus, false, { cacheWarmingSupport: true });
+
+    expect(html).toContain('api.cacheWarmingHint');
+    for (const mode of ['off', 'streaming', 'idle']) {
+      expect(html).toContain(`api.cacheWarmingOption.${mode}`);
+    }
+    expect(html).toMatch(/aria-pressed="true"[^>]*>api\.cacheWarmingOption\.idle</);
+    expect(html).not.toContain('api.cacheWarmingCustomHint');
+  });
+
+  it("tells a Custom endpoint that pi prices the saving from its catalogue, not the endpoint's rate", () => {
+    const html = renderTab(
+      SettingsModelSets,
+      config({
+        provider: 'custom',
+        customEndpoints: [local],
+        configSets: [set({ provider: 'custom', endpointId: local.id, model: 'claude-opus-5-5' })],
+      }),
+      false,
+      { cacheWarmingSupport: true }
+    );
+
+    expect(html).toContain('api.cacheWarmingCustomHint');
   });
 });

@@ -46,6 +46,12 @@ import {
 import type { ModelThinkingLevel } from '@earendil-works/pi-ai';
 import { THINKING_LEVELS } from '../../shared/thinking-levels';
 import {
+  type CacheWarmingSetting,
+  DEFAULT_CACHE_WARMING_MODE,
+  isCacheWarmingSetting,
+  normalizeCacheWarmingMode,
+} from '../../shared/cache-warming';
+import {
   normalizeProviderId,
   isValidProviderId,
   isValidProfileKey,
@@ -218,6 +224,11 @@ export interface ApiConfigSet {
   enableThinking: boolean;
   /** Replaces enableThinking. Always a valid ModelThinkingLevel after normalization. */
   thinkingLevel: ModelThinkingLevel;
+  /**
+   * pi's cache-warming mode for chats run on this set. Absent or unknown on disk reads as
+   * `'streaming'`; always present after normalization. See `src/shared/cache-warming.ts`.
+   */
+  cacheWarming: CacheWarmingSetting;
   updatedAt: string;
 }
 
@@ -429,6 +440,9 @@ export interface AppConfig {
    * Optional in AppConfig (storage) because it may be absent in old on-disk configs
    * — always present and required in ApiConfigSet after normalization. */
   thinkingLevel?: ModelThinkingLevel;
+  /** The active set's cache-warming mode, projected like `thinkingLevel`. Saving it writes the
+   * active set only. Optional in storage: old configs do not have it. */
+  cacheWarming?: CacheWarmingSetting;
 
   // First run flag
   isConfigured: boolean;
@@ -616,6 +630,7 @@ const defaultConfigSet: ApiConfigSet = {
   model: defaultProfiles.openrouter.model,
   enableThinking: false,
   thinkingLevel: 'off' as ModelThinkingLevel,
+  cacheWarming: DEFAULT_CACHE_WARMING_MODE,
   updatedAt: '1970-01-01T00:00:00.000Z',
 };
 
@@ -2033,6 +2048,7 @@ export class ConfigStore {
     maxTokens?: number;
     enableThinking: boolean;
     thinkingLevel: ModelThinkingLevel;
+    cacheWarming: CacheWarmingSetting;
   } {
     const resolved = this.resolveCredentials(configSet, providerCredentials, customEndpoints);
     const thinkingLevel = resolveThinkingLevelFromRaw(
@@ -2050,6 +2066,7 @@ export class ConfigStore {
       maxTokens: configSet.maxTokens,
       enableThinking: thinkingLevel !== 'off',
       thinkingLevel,
+      cacheWarming: normalizeCacheWarmingMode(configSet.cacheWarming),
     };
   }
 
@@ -2146,6 +2163,7 @@ export class ConfigStore {
       ...(typeof maxTokens === 'number' ? { maxTokens } : {}),
       enableThinking: thinkingLevel !== 'off',
       thinkingLevel,
+      cacheWarming: normalizeCacheWarmingMode(rawSet?.cacheWarming),
       updatedAt: toNonEmptyString(rawSet?.updatedAt) || nowISO(),
     };
   }
@@ -2400,6 +2418,7 @@ export class ConfigStore {
       profiles,
       enableThinking: thinkingLevel !== 'off',
       thinkingLevel,
+      cacheWarming: normalizeCacheWarmingMode(rawSet?.cacheWarming),
       updatedAt: toNonEmptyString(rawSet?.updatedAt) || nowISO(),
     };
   }
@@ -2788,6 +2807,7 @@ export class ConfigStore {
       ),
       enableThinking: projected.enableThinking,
       thinkingLevel: projected.thinkingLevel,
+      cacheWarming: projected.cacheWarming,
       isConfigured: toBoolean(raw.isConfigured, defaultConfig.isConfigured),
       configSchemaVersion:
         typeof raw.configSchemaVersion === 'number' && raw.configSchemaVersion >= 2
@@ -2897,6 +2917,7 @@ export class ConfigStore {
       credentialConflicts: credentials?.credentialConflicts ?? base.credentialConflicts,
       enableThinking: projected.enableThinking,
       thinkingLevel: projected.thinkingLevel,
+      cacheWarming: projected.cacheWarming,
       activeConfigSetId: activeConfigSet.id,
       configSets: nextConfigSets,
     };
@@ -2963,6 +2984,7 @@ export class ConfigStore {
       model: this.defaultModelFor(payload.provider, endpoint),
       enableThinking: false,
       thinkingLevel: 'off' as ModelThinkingLevel,
+      cacheWarming: DEFAULT_CACHE_WARMING_MODE,
       updatedAt: nowISO(),
     };
   }
@@ -3422,7 +3444,8 @@ export class ConfigStore {
       updates.contextWindow !== undefined ||
       updates.maxTokens !== undefined ||
       updates.enableThinking !== undefined ||
-      updates.thinkingLevel !== undefined;
+      updates.thinkingLevel !== undefined ||
+      updates.cacheWarming !== undefined;
 
     if (mutatesActiveSet) {
       // --- provider and endpoint -> the set ---
@@ -3518,6 +3541,10 @@ export class ConfigStore {
         model: nextModel,
         enableThinking: resolvedThinkingLevel !== 'off',
         thinkingLevel: resolvedThinkingLevel,
+        // An unknown value keeps the set's mode rather than resetting it.
+        cacheWarming: isCacheWarmingSetting(updates.cacheWarming)
+          ? updates.cacheWarming
+          : normalizeCacheWarmingMode(targetSet.cacheWarming),
         updatedAt: nowISO(),
       };
 

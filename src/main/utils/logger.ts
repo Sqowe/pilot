@@ -64,9 +64,11 @@ let devLogsEnabled = true;
 /**
  * Levels written to the log file whatever the detailed-log setting says. `AUDIT` records a
  * security decision — a permission prompt and the answer to it — so that a prompt can be
- * traced afterwards on any install, not only where detailed logs are on.
+ * traced afterwards on any install, not only where detailed logs are on. `COST` records a
+ * paid request the app made without a message from the user (pi's cache-warming repeats), so
+ * that a charge the chat never showed can be traced the same way.
  */
-const ALWAYS_PERSIST_LOG_LEVELS = new Set(['WARN', 'ERROR', 'AUDIT']);
+const ALWAYS_PERSIST_LOG_LEVELS = new Set(['WARN', 'ERROR', 'AUDIT', 'COST']);
 
 function clearLogStreamState(): void {
   logStream = null;
@@ -421,6 +423,15 @@ export function logError(...args: unknown[]): void {
 export function logAudit(...args: unknown[]): void {
   safeConsoleLog(`[${getTimestamp()}]`, ...args);
   writeToFile('AUDIT', ...args);
+}
+
+/**
+ * Log a paid request the app made without a message from the user — a cache-warming repeat.
+ * Written to the log file even with detailed logs off (see `ALWAYS_PERSIST_LOG_LEVELS`).
+ */
+export function logCost(...args: unknown[]): void {
+  safeConsoleLog(`[${getTimestamp()}]`, ...args);
+  writeToFile('COST', ...args);
 }
 
 // ── Context-aware logging — reads sessionId/traceId from AsyncLocalStorage ──

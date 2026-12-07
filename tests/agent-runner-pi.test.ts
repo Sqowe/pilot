@@ -4,6 +4,10 @@ import path from 'node:path';
 
 const agentRunnerPath = path.resolve(process.cwd(), 'src/main/claude/agent-runner.ts');
 const agentRunnerContent = readFileSync(agentRunnerPath, 'utf8');
+const resolutionContent = readFileSync(
+  path.resolve(process.cwd(), 'src/main/claude/pi-model-resolution.ts'),
+  'utf8'
+);
 
 describe('ClaudeAgentRunner pi-coding-agent integration', () => {
   it('avoids dynamic re-import shadowing for config store singletons', () => {
@@ -111,9 +115,27 @@ describe('ClaudeAgentRunner pi-coding-agent integration', () => {
   });
 
   it('uses the normalized route protocol so openrouter follows the openai-compatible path', () => {
-    expect(agentRunnerContent).toContain('resolvePiRouteProtocol');
-    expect(agentRunnerContent).toContain('const configProtocol = resolvePiRouteProtocol(');
+    // The lookup lives in pi-model-resolution.ts (`chatModelLookup`), shared with Settings;
+    // tests/pi-cache-warming-support.test.ts checks what it returns.
+    expect(agentRunnerContent).toContain('} = chatModelLookup({');
+    expect(resolutionContent).toContain('const configProtocol = resolvePiRouteProtocol(');
     expect(agentRunnerContent).toContain('resolveSyntheticPiModelFallback');
+  });
+
+  it('writes every cache-warming repeat of a session it creates to the app log', () => {
+    // pi-cache-warming.ts; the run's own listener is gone before the repeats after the answer.
+    expect(agentRunnerContent).toContain('subscribeCacheWarmLog(piSession, {');
+    expect(agentRunnerContent).toContain('configSetId: () => cachedEntry.configSetId,');
+  });
+
+  it('sends nothing when the run was stopped (or the chat deleted) before the request', () => {
+    // The full rule — a check after every await before the cache is touched — is in
+    // src/tests/claude/agent-runner-cache-warming.test.ts.
+    const send = agentRunnerContent.indexOf('const promptResult = await piSession.prompt(');
+    const check = agentRunnerContent.lastIndexOf('stopIfRunStopped();', send);
+    expect(check).toBeGreaterThan(-1);
+    expect(agentRunnerContent.slice(check, send)).not.toMatch(/\bawait\b/);
+    expect(agentRunnerContent).toContain("abortError.name = 'AbortError';");
   });
 
   it('nudges the model to proceed with reasonable assumptions', () => {

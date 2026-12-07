@@ -135,6 +135,7 @@ describe('the save payloads carry exactly what the store routes', () => {
     contextWindow: '200000',
     maxTokens: '',
     thinkingLevel: 'high' as const,
+    cacheWarming: 'idle' as const,
   };
 
   it('sends a config set as its own fields and no credential', () => {
@@ -150,6 +151,8 @@ describe('the save payloads carry exactly what the store routes', () => {
         'maxTokens',
         'enableThinking',
         'thinkingLevel',
+        // Routed to the active set by ConfigStore.update (`mutatesActiveSet`).
+        'cacheWarming',
       ].sort()
     );
   });

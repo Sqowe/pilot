@@ -4,8 +4,9 @@
  *
  * A config set selects a provider and a model and holds no credential, so
  * nothing here knows an API key. Unsaved-change tracking covers the set's own
- * fields only — `provider`, `endpointId`, the model, the two token limits and
- * the thinking level — and the save payload carries exactly those. The other
+ * fields only — `provider`, `endpointId`, the model, the two token limits, the
+ * thinking level and the cache-warming mode — and the save payload carries
+ * exactly those. The other
  * half, the credentials, has no unsaved state to keep: a credential is edited
  * in a dialog with its own Save (`useApiSettingsState.ts`), and nothing here
  * imports it (design §6.4).
@@ -15,6 +16,7 @@
 import type {
   ApiConfigSet,
   AppConfig,
+  CacheWarmingMode,
   CustomEndpoint,
   CustomProtocolType,
   ModelThinkingLevel,
@@ -23,6 +25,7 @@ import type {
   ThinkingCapabilities,
 } from '../types';
 import { getCatalogEntry, type ProviderCatalogEntry } from '../../shared/provider-catalog';
+import { DEFAULT_CACHE_WARMING_MODE, normalizeCacheWarmingMode } from '../../shared/cache-warming';
 import {
   DEFAULT_CONFIG_SET_ID,
   DEFAULT_CONFIG_SET_NAME,
@@ -42,6 +45,11 @@ export interface ModelSetDraft extends ModelFields {
   /** The custom endpoint the set points at; `''` for none. Custom sets only. */
   endpointId: string;
   thinkingLevel: ModelThinkingLevel;
+  /**
+   * The set's cache-warming mode. Like `thinkingLevel` it is the user's intent and stays
+   * as stored while the field is hidden (a model pi cannot warm).
+   */
+  cacheWarming: CacheWarmingMode;
 }
 
 export type PendingConfigSetAction = { type: 'switch'; targetSetId: string };
@@ -63,6 +71,11 @@ export interface ModelSetsState {
   pendingConfigSetAction: PendingConfigSetAction | null;
   /** What the current model can do. Describes the model, never changes the stored level. */
   thinkingCapabilities: ThinkingCapabilities;
+  /**
+   * Whether pi can warm the current model's prompt cache: `null` while unknown (no model
+   * yet, or the query failed). The field is shown only for `true`. Never changes the mode.
+   */
+  cacheWarmingSupport: boolean | null;
   isSaving: boolean;
   isMutatingConfigSet: boolean;
 }
@@ -95,6 +108,9 @@ export type ModelSetsAction =
   // Capabilities not knowable right now (no model selected yet, or the query
   // failed). Collapses the selector but must never touch the stored level.
   | { type: 'CLEAR_THINKING_CAPABILITIES' }
+  | { type: 'SET_CACHE_WARMING'; payload: CacheWarmingMode }
+  // Whether pi can warm the current model, as main answered; null = unknown.
+  | { type: 'SET_CACHE_WARMING_SUPPORT'; payload: boolean | null }
   | { type: 'SET_PENDING_CONFIG_SET_ACTION'; payload: PendingConfigSetAction | null }
   | { type: 'MARK_SAVED' }
   | { type: 'SET_IS_SAVING'; payload: boolean }
@@ -136,6 +152,7 @@ export function buildModelSetSignature(draft: ModelSetDraft): string {
     contextWindow: parseTokenLimitField(draft.contextWindow),
     maxTokens: parseTokenLimitField(draft.maxTokens),
     thinkingLevel: draft.thinkingLevel,
+    cacheWarming: draft.cacheWarming,
   });
 }
 
@@ -163,6 +180,7 @@ export function buildModelSetSavePayload(
     maxTokens: parseTokenLimitField(draft.maxTokens),
     enableThinking: draft.thinkingLevel !== 'off',
     thinkingLevel: draft.thinkingLevel,
+    cacheWarming: draft.cacheWarming,
   };
 }
 
@@ -207,6 +225,8 @@ export function buildConfigSets(config: AppConfig | null | undefined): ApiConfig
         // Sets read from an older on-disk config have no thinkingLevel; deriving
         // it here keeps the legacy boolean from being the only source of truth.
         thinkingLevel: thinkingLevelOf(set),
+        // Sets saved before the field existed have none; they run as 'streaming'.
+        cacheWarming: normalizeCacheWarmingMode(set.cacheWarming),
         updatedAt: typeof set.updatedAt === 'string' && set.updatedAt.trim() ? set.updatedAt : now,
       };
     });
@@ -227,6 +247,7 @@ export function buildConfigSets(config: AppConfig | null | undefined): ApiConfig
       ...(typeof config?.maxTokens === 'number' ? { maxTokens: config.maxTokens } : {}),
       enableThinking: Boolean(config?.enableThinking),
       thinkingLevel: thinkingLevelOf(config ?? {}),
+      cacheWarming: normalizeCacheWarmingMode(config?.cacheWarming),
       updatedAt: now,
     },
   ];
@@ -304,6 +325,7 @@ export function hydrateModelSetDraft(
     contextWindow: set.contextWindow ? String(set.contextWindow) : '',
     maxTokens: set.maxTokens ? String(set.maxTokens) : '',
     thinkingLevel: thinkingLevelOf(set),
+    cacheWarming: normalizeCacheWarmingMode(set.cacheWarming),
   };
 }
 
@@ -314,6 +336,7 @@ export function emptyModelSetDraft(presets: ProviderPresets): ModelSetDraft {
     endpointId: '',
     ...defaultModelFields('openrouter', 'anthropic', presets),
     thinkingLevel: 'off',
+    cacheWarming: DEFAULT_CACHE_WARMING_MODE,
   };
 }
 
@@ -347,6 +370,7 @@ export function createModelSetsState(
     savedSignature: '',
     pendingConfigSetAction: null,
     thinkingCapabilities: UNKNOWN_THINKING_CAPABILITIES,
+    cacheWarmingSupport: null,
     isSaving: false,
     isMutatingConfigSet: false,
   };
@@ -423,6 +447,13 @@ export function modelSetsReducer(state: ModelSetsState, action: ModelSetsAction)
       // Storage stays unclamped; the clamp is applied for display via
       // `effectiveThinkingLevel` and again at consumption in agent-runner.
       return { ...state, thinkingCapabilities: action.payload };
+
+    case 'SET_CACHE_WARMING':
+      return { ...state, draft: { ...state.draft, cacheWarming: action.payload } };
+
+    case 'SET_CACHE_WARMING_SUPPORT':
+      // Like the thinking capabilities: describes the model, leaves the stored mode alone.
+      return { ...state, cacheWarmingSupport: action.payload };
 
     case 'SET_PENDING_CONFIG_SET_ACTION':
       return { ...state, pendingConfigSetAction: action.payload };

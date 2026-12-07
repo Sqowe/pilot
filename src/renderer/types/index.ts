@@ -1,5 +1,6 @@
 import type { SkillSource } from '../../shared/skill-conflict-types';
 import type { SharedModelThinkingLevel } from '../../shared/thinking-levels';
+import type { CacheWarmingSetting } from '../../shared/cache-warming';
 import type { PermissionAskReason } from '../../shared/permission-reason';
 import type { PluginGitHubError } from '../../shared/plugin-github-url';
 import type {
@@ -947,6 +948,14 @@ export interface ThinkingCapabilities {
   levels: ModelThinkingLevel[];
 }
 
+/** Re-exported from shared/cache-warming: pi's cache-warming mode as a Model Set stores it. */
+export type CacheWarmingMode = CacheWarmingSetting;
+
+/** Whether pi can warm the prompt cache of a model (`config.getCacheWarmingSupport`). */
+export interface CacheWarmingSupport {
+  supported: boolean;
+}
+
 export interface ApiConfigSet {
   id: ConfigSetId;
   name: string;
@@ -961,6 +970,8 @@ export interface ApiConfigSet {
   enableThinking: boolean;
   /** Replaces enableThinking. Always a valid ModelThinkingLevel after normalization. */
   thinkingLevel: ModelThinkingLevel;
+  /** pi's cache-warming mode for chats run on this set; `'streaming'` when absent. */
+  cacheWarming: CacheWarmingMode;
   updatedAt: string;
 }
 
@@ -1103,6 +1114,8 @@ export interface AppConfig {
   enableThinking?: boolean;
   /** Replaces enableThinking. Always a valid ModelThinkingLevel after normalization. */
   thinkingLevel?: ModelThinkingLevel;
+  /** The active set's cache-warming mode, projected like `thinkingLevel`. */
+  cacheWarming?: CacheWarmingMode;
   isConfigured: boolean;
   // Scheduler settings (v2)
   schedulerCatchUpPolicy?: CatchUpPolicy;

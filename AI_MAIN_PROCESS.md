@@ -62,7 +62,7 @@ packaging in [AI_ELECTRON.md](AI_ELECTRON.md).
 ### The SDK-only boundary — in-memory session & settings managers
 
 `createAgentSession` is called with `PiSessionManager.inMemory()` and
-`PiSettingsManager.inMemory(piSessionSettings(...))` (`src/main/claude/agent-runner.ts:3142-3146`).
+`PiSettingsManager.inMemory(piSessionSettings(...))` (`src/main/claude/agent-runner.ts:3248-3254`).
 The rationale — why a persisting manager would couple us to the `pi` CLI's
 workflow — is in [ARCHITECTURE.md](ARCHITECTURE.md) §4.1. Read it before touching
 either call.
@@ -111,18 +111,54 @@ the app does not give. `src/main/claude/pi-session-settings.ts` builds what the 
 passes; a pi default that costs the user money or changes what the agent does is set
 there explicitly, so an uplift cannot change it unnoticed.
 
-- **`cacheWarming: 'streaming'`.** pi keeps the provider's prompt cache warm by
-  repeating the session's last request with a one-token answer before the cache
-  expires — a paid request each time (`CacheWarmer`,
-  `pi-coding-agent/dist/core/cache-warmer.js`). Since pi 1.5.1 the default is
+- **`cacheWarming` — the Model Set's mode, `'streaming'` by default.** pi keeps the
+  provider's prompt cache warm by repeating the session's last request with a
+  one-token answer before the cache expires — a paid request each time (`CacheWarmer`,
+  `pi-coding-agent/dist/core/cache-warmer.js`). Since pi 1.5.1 pi's own default is
   `'idle'`: repeats go on for up to 30 minutes after the answer, for every cached
-  session — after Stop, after the user moved to another chat, and after the chat was
-  deleted (deleting a chat does not dispose its pi session) — and the app shows none
-  of them. `'streaming'` (pi's default up to 1.4.0) repeats only while a run is active.
+  session — after Stop and after the user moved to another chat. `'streaming'` (pi's
+  default up to 1.4.0) repeats only while a run is active; `'off'` never. Each set
+  carries `cacheWarming` (`src/shared/cache-warming.ts`; a set without it reads as
+  `'streaming'`), and the runner passes the active set's mode to `piSessionSettings()`.
   Only models whose catalogue entry has `promptCache` are warmed, which includes a
-  Custom endpoint whose model id resolves to a Claude entry.
-  `src/tests/claude/pi-session-settings.test.ts` runs a real pi session with fake
-  timers and fails when a request goes out after the answer.
+  Custom endpoint whose model id resolves to a Claude entry; the Model Sets form shows
+  the field only for those (`config.getCacheWarmingSupport`, resolved through
+  `chatModelLookup` — the runner's own lookup — so the field shows exactly where the
+  runner would warm). Design: `docs/design/cache-warming-per-model-set.md`.
+  - **A cached session changes mode in place**, with `setCacheWarmingMode()`, never by
+    being recreated (that would drop the history pi holds and the cache the user pays
+    to keep): on its next message and right after a new session is cached
+    (`syncCacheWarmingMode`, which reads the set's mode from the config store at that
+    moment — not from the snapshot `run()` took at its start, so a save made while the run
+    was being prepared is not undone), and after every config change for sessions whose
+    set now holds another mode (`applyCacheWarmingModes`, called from
+    `syncConfigAfterMutation` in `src/main/index.ts`). So the mode is not in the runtime
+    signature.
+  - **Every repeat is one `COST` line in the app log** (chat, set, model, cost),
+    written by a listener attached once per pi session (`pi-cache-warming.ts`). The
+    run's own `subscribe()` listener is gone before the repeats after the answer come,
+    and `COST`, like `AUDIT`, reaches the log file with detailed logs off. The chat
+    shows none of them.
+  - **A pi session must not outlive its chat.** Deleting a chat disposes it
+    (`clearSdkSession` in `deleteSession` / `batchDeleteSessions`). Only `dispose()`
+    stops the repeats — Stop does not.
+  - **A stopped run leaves the cache to the newer one.** Stop takes the chat off the
+    session manager's active list at once, so a newer run can start while the stopped one
+    is still awaiting. `run()` calls `stopIfRunStopped()` right after each await, before it
+    touches the cached session or sends (`agent-runner.ts:1828`, five call sites): a stopped
+    run changes nothing there, disposes a session it has just created instead of caching
+    it, and sends nothing. Model switches on one cached session run one at a time and
+    compare with the model the session is really on (`switchCachedSessionModel`), because
+    pi's `setModel()` can still be in flight when its run is stopped. Any new await in
+    `run()` before `prompt()` needs a check after it —
+    `src/tests/claude/agent-runner-cache-warming.test.ts` fails otherwise.
+  - Guards: `src/tests/claude/pi-session-settings.test.ts` (a real pi session per mode,
+    fake timers, and a mode changed on a live session), `src/tests/claude/pi-cache-warming.test.ts`
+    (the log), `tests/pi-cache-warming-support.test.ts` (which models, against the
+    installed pi), `src/tests/claude/agent-runner-cache-warming.test.ts` (the runner: a
+    save during a run, stopped runs, model switches in flight). Keep the first three
+    green on every uplift: they are what notices a change in pi's warming schedule, its
+    mode changes or its `dispose()`.
 - Every uplift: diff `pi-coding-agent/dist/core/settings-defaults.js` against the
   previous version and decide for each changed default whether it reaches a session.
 
@@ -186,9 +222,10 @@ exist unless the build puts it there.
 
 - One `createAgentSession()` per chat session, cached in `this.piSessions`, keyed
   by session id, LRU-evicted at `MAX_CACHED_SESSIONS = 50`
-  (`agent-runner.ts:641`). Eviction calls `session.dispose()`.
-- Reused sessions hot-swap model and thinking level through public setters
-  (`agent-runner.ts:3243-3262`).
+  (`agent-runner.ts:615`). Eviction calls `session.dispose()`, and so does deleting
+  the chat (`clearSdkSession`).
+- Reused sessions hot-swap model, thinking level and cache-warming mode through public
+  setters (`agent-runner.ts:3086-3102`).
 - `buildPiSessionRuntimeSignature()` (`src/main/claude/pi-session-runtime.ts`)
   fingerprints config provider, custom protocol, model provider/api/baseUrl,
   effective cwd, a **SHA-256 of the API key** (never the key itself), and the
@@ -554,6 +591,8 @@ Stability zone: ⚠️ Experimental. As-built detail lives in
 - **Every prompt and its answer are logged at the `AUDIT` level** by the gate
   (`permission-gate.ts`), which is kept even with detailed logs off — the dialog leaves no
   other trace. Put a value from the tool call into an audit line only through `oneLine()`.
+  Its sibling `COST` (`logCost`) is kept the same way and records a paid request the app
+  made without a message from the user — pi's cache-warming repeats (§1).
 - MCP tools resolve through `mcp-tool-permissions.ts` (annotations, workspace and
   session policy, recorded approvals).
 - Session-scoped "always allow" is dropped via `forgetSessionPermissions()` on
@@ -686,14 +725,14 @@ runner rebuilds a `<conversation_history>` preamble from DB messages.
 Shared between main, renderer, and (for some of it) the `pi` CLI extension. The
 organizing rule is **which host can load it**:
 
-| Module                                                                                                                                                                                                   | Constraint                                                                                                                                                                                                                               |
-| -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `provider-catalog.ts`, `provider-ids.ts`, `thinking-levels.ts`, `ipc-types.ts`, `mcp-tool-classification.ts`, `local-embedding-types.ts`, `workspace-*.ts`, `session-title.ts`, `skill-*.ts`, `network/` | Renderer-safe: **no pi-ai / electron imports**, pure types and helpers.                                                                                                                                                                  |
-| `chat-content-types.ts`, `permission-rules.ts`                                                                                                                                                           | Renderer-safe by construction: type-only imports plus pure helpers. The chat message/content types and the permission rules live here so the main process (the chat exporters, the permission gate) and the renderer cannot drift apart. |
-| `bash-restrictions/`                                                                                                                                                                                     | Also consumed by the `pi` extension — must stay Node-standalone, no electron, no app config.                                                                                                                                             |
-| `path-permissions/`                                                                                                                                                                                      | Same as `bash-restrictions/`, and **not renderer-safe**: it uses `node:fs`. Main + `pi` extension only.                                                                                                                                  |
-| `permission-reason.ts`                                                                                                                                                                                   | Renderer-safe by construction: type-only imports. Keep them `import type`.                                                                                                                                                               |
-| `api-model-presets.ts`, `api-provider-guidance.ts`, `ollama-base-url.ts`                                                                                                                                 | Main + renderer, but no electron runtime access.                                                                                                                                                                                         |
+| Module                                                                                                                                                                                                                       | Constraint                                                                                                                                                                                                                               |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `provider-catalog.ts`, `provider-ids.ts`, `thinking-levels.ts`, `cache-warming.ts`, `ipc-types.ts`, `mcp-tool-classification.ts`, `local-embedding-types.ts`, `workspace-*.ts`, `session-title.ts`, `skill-*.ts`, `network/` | Renderer-safe: **no pi-ai / electron imports**, pure types and helpers.                                                                                                                                                                  |
+| `chat-content-types.ts`, `permission-rules.ts`                                                                                                                                                                               | Renderer-safe by construction: type-only imports plus pure helpers. The chat message/content types and the permission rules live here so the main process (the chat exporters, the permission gate) and the renderer cannot drift apart. |
+| `bash-restrictions/`                                                                                                                                                                                                         | Also consumed by the `pi` extension — must stay Node-standalone, no electron, no app config.                                                                                                                                             |
+| `path-permissions/`                                                                                                                                                                                                          | Same as `bash-restrictions/`, and **not renderer-safe**: it uses `node:fs`. Main + `pi` extension only.                                                                                                                                  |
+| `permission-reason.ts`                                                                                                                                                                                                       | Renderer-safe by construction: type-only imports. Keep them `import type`.                                                                                                                                                               |
+| `api-model-presets.ts`, `api-provider-guidance.ts`, `ollama-base-url.ts`                                                                                                                                                     | Main + renderer, but no electron runtime access.                                                                                                                                                                                         |
 
 - **Never import pi-ai or electron from `src/shared/`.** That is exactly why
   `thinking-levels.ts` reimplements pi's clamp instead of calling it, and why the
