@@ -12,6 +12,19 @@ written; §6 records where the build differs.
 §3.1 (how pi warms), §7 (found on the way), §8 (the plan this note details);
 `AI_MAIN_PROCESS.md` §1, "Settings pi would otherwise default".
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** the whole plan — the field on the set (`src/renderer/types/index.ts:1118`),
+>   the form field, shown only for a model pi can warm
+>   (`src/renderer/components/settings/CacheWarmingField.tsx:24`), the mode a session runs
+>   with (`src/main/claude/agent-runner.ts:749`), the log line per repeat
+>   (`src/main/claude/pi-cache-warming.ts:39`), and the disposal of a deleted chat's pi
+>   session (`src/main/session/session-manager.ts:1411`, `:1453`).
+> - **Open:** the manual pass — the code is committed (`dfa4ce18`) but neither pushed nor
+>   built; the pass itself is listed in
+>   [`pi-sdk-180-uplift-and-adoption-plan.md`](./pi-sdk-180-uplift-and-adoption-plan.md)
+>   §10.
+
 ---
 
 ## 1. Goal and decisions

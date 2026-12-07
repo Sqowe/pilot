@@ -1,16 +1,19 @@
 # File-Tool Path Permissions (Workspace Zone) — Implementation Plan
 
-**Status:** Superseded in part by [trusted-directories.md](trusted-directories.md) (2026-10-03).
-Not implemented.
+**Status:** **Archived 2026-12-07.** Superseded in part by
+[trusted-directories.md](../trusted-directories.md) — the write zone shipped there on
+2026-10-03. This document is history, accurate for what was built, not a to-do list.
+**What is left of it:** the read family (`read`, `grep`, `find`, `ls`) is still not checked
+against the zone; carried in `ROADMAP.md`.
 **Date:** 2026-06-19
 **Owner:** @obodnikov
-**Related:** [pi-bash-restrictions-extension.md](archive/pi-bash-restrictions-extension.md), [path-containment.ts](../../src/main/tools/path-containment.ts), [permission-rules-store.ts](../../src/main/config/permission-rules-store.ts), [config-store.ts](../../src/main/config/config-store.ts), [agent-runner.ts](../../src/main/claude/agent-runner.ts), `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`
+**Related:** [pi-bash-restrictions-extension.md](pi-bash-restrictions-extension.md), [path-containment.ts](../../../src/main/tools/path-containment.ts), [permission-rules-store.ts](../../../src/main/config/permission-rules-store.ts), [config-store.ts](../../../src/main/config/config-store.ts), [agent-runner.ts](../../../src/main/claude/agent-runner.ts), `node_modules/@earendil-works/pi-coding-agent/docs/extensions.md`
 
 ---
 
 > ## Superseded in part — 2026-10-03
 >
-> [trusted-directories.md](trusted-directories.md) is now the plan to implement. It keeps this
+> [trusted-directories.md](../trusted-directories.md) is now the plan to implement. It keeps this
 > document's shared path module, tool-agnostic dialog and project-trust rule, and changes three
 > things: the settings model (one `trustedDirectories` list in the bash-restrictions settings
 > instead of a separate `path-permissions.json`), the first-version scope (`write` and `edit`
@@ -26,7 +29,7 @@ Add a **two-zone permission policy for the built-in file tools**: auto-allow ope
 target path is **inside the workspace** (or the OS temp dir), and **ask** for anything
 **outside**. This applies to **both** hosts — the Electron app and the standalone `pi` CLI
 extension — driven by one shared, pure decision engine, mirroring the
-[bash-restrictions](archive/pi-bash-restrictions-extension.md) architecture.
+[bash-restrictions](pi-bash-restrictions-extension.md) architecture.
 
 Concretely: "give the agent free rein under the current workspace, but prompt before it
 touches files elsewhere."
@@ -41,9 +44,9 @@ in the bash work (Phases 1–2 there).
 ### Non-goals
 
 - Confining **bash**-tool reads/writes (`cat`, `cp`, `>` redirection). Those remain the
-  [bash engine's](archive/pi-bash-restrictions-extension.md) job via its denylist. This feature governs
+  [bash engine's](pi-bash-restrictions-extension.md) job via its denylist. This feature governs
   the **dedicated file tools** only.
-- A full sandbox / OS-level jail. `PathGuard` ([path-guard.ts](../../src/main/sandbox/path-guard.ts))
+- A full sandbox / OS-level jail. `PathGuard` ([path-guard.ts](../../../src/main/sandbox/path-guard.ts))
   already does hard sandbox containment; this is a softer, always-on **ask** boundary that works
   without sandbox mode (which is disabled by default).
 - Per-file ACLs or glob-based allow/deny lists. The axis here is purely **inside vs outside**.
@@ -67,13 +70,13 @@ in the bash work (Phases 1–2 there).
 
 ## 3. Why this is tractable (existing infrastructure)
 
-| Need                            | Already exists                                                                                                                                                                                                                                   |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Path containment primitive      | `isPathWithinRoot(path, root, isWindows?)` — [path-containment.ts:13](../../src/main/tools/path-containment.ts) (pure; used by sandbox, path-guard, workspace prompt).                                                                           |
-| Symlink-safe re-check pattern   | [workspace-system-prompt.ts:93-103](../../src/main/utils/workspace-system-prompt.ts) (`realpath` + re-test containment).                                                                                                                         |
-| Workspace root at decision time | App: `sessionCwdMap` via `setSessionCwd` ([permission-rules-store.ts](../../src/main/config/permission-rules-store.ts)); the hook also carries a live `cwdRef`. Extension: `ctx.cwd` captured on `session_start` (NOT `process.cwd()` — see §8). |
-| Path extraction                 | Uniform `input.path` across all pi file tools; app already has `extractReadFilePath`.                                                                                                                                                            |
-| Tool input shapes (verified)    | `read.path`/`write.path`/`edit.path` required; `grep.path`/`find.path`/`ls.path` optional (default cwd); **both** `find` and `grep` expose `pattern` **and** `glob` filters under `path`.                                                        |
+| Need                            | Already exists                                                                                                                                                                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Path containment primitive      | `isPathWithinRoot(path, root, isWindows?)` — [path-containment.ts:13](../../../src/main/tools/path-containment.ts) (pure; used by sandbox, path-guard, workspace prompt).                                                                           |
+| Symlink-safe re-check pattern   | [workspace-system-prompt.ts:93-103](../../../src/main/utils/workspace-system-prompt.ts) (`realpath` + re-test containment).                                                                                                                         |
+| Workspace root at decision time | App: `sessionCwdMap` via `setSessionCwd` ([permission-rules-store.ts](../../../src/main/config/permission-rules-store.ts)); the hook also carries a live `cwdRef`. Extension: `ctx.cwd` captured on `session_start` (NOT `process.cwd()` — see §8). |
+| Path extraction                 | Uniform `input.path` across all pi file tools; app already has `extractReadFilePath`.                                                                                                                                                               |
+| Tool input shapes (verified)    | `read.path`/`write.path`/`edit.path` required; `grep.path`/`find.path`/`ls.path` optional (default cwd); **both** `find` and `grep` expose `pattern` **and** `glob` filters under `path`.                                                           |
 
 What's missing is only the **decision wiring** and the **settings**.
 
@@ -127,7 +130,7 @@ Split into a **pure** classifier (trivially unit-testable) and an **fs-aware** r
 export function isPathWithinRoot(path: string, root: string, isWindows?: boolean): boolean;
 ```
 
-Moved verbatim from [path-containment.ts](../../src/main/tools/path-containment.ts). The old
+Moved verbatim from [path-containment.ts](../../../src/main/tools/path-containment.ts). The old
 file becomes `export { isPathWithinRoot } from '../../shared/path-permissions/containment'` so
 every existing importer (sandbox-tool-executor, tool-executor, path-guard, workspace-system-prompt,
 sandbox-sync) is unchanged. (The lima-agent's own copy under `src/main/sandbox/lima-agent/` is a
@@ -262,7 +265,7 @@ if (FILE_TOOLS_APP.has(lowered) && pathPermissionsSettings.enabled) {
 - `setPathPermissionSettings(raw)` / `getPathPermissionSettings()` in the store, sanitized via
   the shared `sanitizePathPermissionsSettings`.
 - Hydrate from `configStore` on startup and on `settings.update` IPC — copy the exact pattern the
-  bash trust/deny lists use ([config-store.ts](../../src/main/config/config-store.ts) +
+  bash trust/deny lists use ([config-store.ts](../../../src/main/config/config-store.ts) +
   `main/index.ts` IPC handler).
 
 ### config-store fields
@@ -275,7 +278,7 @@ shared normalizer applied at load and update — same shape as the bash settings
 ## 8. Extension integration — universal dialog (remark #1)
 
 This **generalizes** the bash extension's `resolveBashToolCall`
-([bash plan §6](archive/pi-bash-restrictions-extension.md)) into a tool-agnostic resolver + a shared
+([bash plan §6](pi-bash-restrictions-extension.md)) into a tool-agnostic resolver + a shared
 presentation function. **The bash plan's §6 should be updated to consume `presentAsk`.**
 
 ```ts
@@ -399,7 +402,7 @@ export async function presentAsk(toolName, summary, ctx, settings) {
 
 - **Code:** generalize to `resolveToolCall` + tool-agnostic `presentAsk` (also rewires the bash
   path to use `presentAsk`); `path-config.ts` loader; wire `tool_call` for the file tools.
-  **Update [bash plan §6](archive/pi-bash-restrictions-extension.md) to reference `presentAsk`.**
+  **Update [bash plan §6](pi-bash-restrictions-extension.md) to reference `presentAsk`.**
 - **Unit tests:**
   - `pi-permission-dialog.test.ts` — `presentAsk` tool-agnostic: allow/deny/ask, deny-and-suggest
     (suggestion in reason + generalized wording), `hasUI:false`→block, timeout→block, `{timeout}`
@@ -428,7 +431,7 @@ export async function presentAsk(toolName, summary, ctx, settings) {
   (allow) vs outside (ask), temp (allow), timeout (auto-deny), deny-and-suggest round-trip.
 - **Docs:** extension README section; app `SettingsFilePermissions` help; a short
   `FILE_TOOL_PERMISSIONS.md` (or section in `BASH_COMMAND_RESTRICTIONS.md`'s neighborhood); update
-  [ARCHITECTURE.md](../../ARCHITECTURE.md) §4.4 security layers.
+  [ARCHITECTURE.md](../../../ARCHITECTURE.md) §4.4 security layers.
 
 ---
 

@@ -3,6 +3,25 @@
 Status: implemented 2026-11-08 (three steps, each reviewed on its own). Background: the
 analysis of 2026-11-08 in `docs/chats/`.
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** steps 1–4 — the audit log (`src/main/utils/logger.ts:423`; `AUDIT` reaches the
+>   log file whatever the detailed-log setting says, `:71`), the app's own data folders
+>   (`src/shared/bash-restrictions/secret-locations.ts:125`, wired at
+>   `src/main/index.ts:1070`), `memory_save` / `memory_forget`
+>   (`src/main/memory/memory-tools.ts:156` → `src/main/memory/memory-extension.ts:28`),
+>   and the default workspace out of the data folder
+>   (`src/main/migration/move-default-workspace.ts:637`).
+> - **Open:** the items under "Still open" below — still open. The bidi controls are not
+>   stripped (`src/main/claude/permission-gate.ts:102` covers no U+202A–U+202E and no
+>   U+2066–U+2069); no `AUDIT` line is written when a malformed answer closes a prompt;
+>   `memory_forget` matches the stored key, not the one-line form the prompt shows; the
+>   1000-entry limit is written in two places; and `memory_search` / `memory_read` are
+>   still built and never given to the agent — `MemoryService.getTools()`
+>   (`src/main/memory/memory-service.ts:295`) has no caller outside the class.
+
+---
+
 ## The case
 
 On 2026-11-07 the user asked an agent (MiniMax-M3.1-Flash, bash lists `*` + 73 denied

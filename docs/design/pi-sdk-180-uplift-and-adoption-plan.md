@@ -9,13 +9,23 @@ manual pass is in progress (§10). The follow-up (cache warming per Model Set, �
 as `dfa4ce18`, external review approved, not pushed or built:
 [`cache-warming-per-model-set.md`](./cache-warming-per-model-set.md). Before it, `fa5df3fe`
 aligned `package.json` with a refreshed lock file.
+
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** the uplift itself (app 1.7.0), §8 — cache warming per Model Set, committed as
+>   `dfa4ce18` — and §9, MiniMax-M4 through the catalogue supplement.
+> - **Open:** the manual pass (§10) — the code is committed but neither pushed nor built;
+>   the pass is listed there item by item.
+
+---
+
 **Author:** AI-assisted session
 **Baseline before:** 1.4.0 · **after:** 1.8.0 — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` pinned exactly in `package.json`; `pi-agent-core`,
 `pi-tui`, `pi-codemode`, `pi-mcp`, `pi-telemetry` and the new `pi-schema` resolve to 1.8.0
 transitively. `openai` 7.19.0 → **7.59.0** (pi-ai's new pin). App version 1.6.2 → **1.7.0**.
-**Related:** [`pi-sdk-140-uplift-and-adoption-plan.md`](./pi-sdk-140-uplift-and-adoption-plan.md)
-— the previous uplift; [`pi-sdk-130-uplift-and-adoption-plan.md`](./pi-sdk-130-uplift-and-adoption-plan.md);
+**Related:** [`pi-sdk-140-uplift-and-adoption-plan.md`](./archive/pi-sdk-140-uplift-and-adoption-plan.md)
+— the previous uplift; [`pi-sdk-130-uplift-and-adoption-plan.md`](./archive/pi-sdk-130-uplift-and-adoption-plan.md);
 [`permission-gate-tool-call-event.md`](./permission-gate-tool-call-event.md) — the gate's move
 to pi's public `tool_call` event, still open.
 

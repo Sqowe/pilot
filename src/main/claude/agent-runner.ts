@@ -3315,7 +3315,7 @@ Relative file paths or folder names mentioned by the user (e.g. "src/utils/helpe
         // No mid-loop payload guard here. The one that lived here hooked
         // `agent._onPayload`, a field pi-agent-core does not have under that name (it
         // is `onPayload` — checked in 0.87.1 and 1.3.0), so it never ran — see
-        // docs/design/pi-sdk-130-uplift-and-adoption-plan.md.
+        // docs/design/archive/pi-sdk-130-uplift-and-adoption-plan.md.
         // pi compacts before each further model call in the tool loop when the
         // threshold is crossed (`_compactBeforeNextAssistantResponse` in
         // pi-coding-agent/dist/core/agent-session.js), against the tool-aware

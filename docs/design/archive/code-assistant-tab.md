@@ -3,7 +3,7 @@
 **Status:** ❌ Abandoned — implemented instead as a VS Code extension: **sqowe-wingman**
 **Date:** 2026-06-19
 **Owner:** @obodnikov
-**Related:** [agent-runner.ts](../../../src/main/claude/agent-runner.ts), [App.tsx](../../../src/renderer/App.tsx), [pi-bash-restrictions-extension.md](pi-bash-restrictions-extension.md), [file-tool-path-permissions.md](../file-tool-path-permissions.md), `node_modules/@earendil-works/pi-coding-agent/docs/{sdk,rpc}.md`
+**Related:** [agent-runner.ts](../../../src/main/claude/agent-runner.ts), [App.tsx](../../../src/renderer/App.tsx), [pi-bash-restrictions-extension.md](pi-bash-restrictions-extension.md), [file-tool-path-permissions.md](./file-tool-path-permissions.md), `node_modules/@earendil-works/pi-coding-agent/docs/{sdk,rpc}.md`
 
 ---
 

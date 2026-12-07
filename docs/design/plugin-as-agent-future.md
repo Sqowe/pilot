@@ -8,6 +8,18 @@
 [`archive/plugin-archive-install-and-pin.md`](./archive/plugin-archive-install-and-pin.md).
 **Scope:** `agent-runner.ts`, `session-manager.ts`, new `plugin-agent-adapter.ts`, renderer
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** prerequisites 1–3 — the plugin archive install, the orchestrator detection and
+>   the pinning (that work shipped; its design is now in
+>   [`archive/plugin-archive-install-and-pin.md`](./archive/plugin-archive-install-and-pin.md)).
+> - **Open:** prerequisites 4–6. pi 1.8.0 still ships the subagent as an **example** only
+>   (`node_modules/@earendil-works/pi-coding-agent/examples/extensions/subagent/`), so
+>   prerequisite 4 is unmet; the app has no plugin-agent adapter
+>   (`src/main/` has no `subagent`/`pluginAgent` code).
+> - **Note:** the comparison table and the ~8-week estimate predate pi's example and are
+>   out of date — re-cost the plan before taking it up.
+
 ---
 
 > ## 🔄 Re-checked against pi 0.85.1 — 2026-09-09

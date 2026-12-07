@@ -4,6 +4,21 @@
 > and recommendations for Open Cowork.
 > Last updated: 2026-05-31
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** §6.1 (the core-memory prompt, `src/main/memory/memory-prompts.ts:39`),
+>   §6.3 (linear recency decay, `src/main/memory/experience-memory-store.ts:287`, and the
+>   supersession penalty, `:1298`), §6.7 (`workspacePinned` — its own archived design).
+> - **Open:** §6.2, the contradiction annotation — nothing of it is in the code: no
+>   `annotation` and no `contradict` in
+>   `src/main/memory/memory-chat-search-tool.ts`. Then §6.4 and §6.5; §6.6 stays not
+>   recommended.
+> - **Note:** this is a findings note, not an implementation plan — it belongs in
+>   `docs/design/` while it still holds an open recommendation (§6.2 is in the roadmap as
+>   TECHNICAL_DEBTS #19, §6.4 as a mid-term item).
+
+---
+
 ## 1. Problem Statement
 
 When a user states a fact repeatedly over many sessions (e.g., "app version = 2.17" mentioned in 50 chats over months), the memory system indexes this as a durable fact. If the user then changes the value (e.g., "version = 2.25") in a single chat, that one mention cannot reliably override the accumulated weight of all previous mentions.

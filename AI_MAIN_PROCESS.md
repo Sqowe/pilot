@@ -43,13 +43,13 @@ packaging in [AI_ELECTRON.md](AI_ELECTRON.md).
   (see "pi is bundled"), Kimi's hand-set route protocol removed when pi moved it
   to Chat Completions, and `azure` (renamed from `azure-openai-responses`) and the
   classifier-only `typesafe` added to `EXCLUDED_NATIVE`. Report and reasons:
-  [docs/design/pi-sdk-130-uplift-and-adoption-plan.md](docs/design/pi-sdk-130-uplift-and-adoption-plan.md).
+  [docs/design/pi-sdk-130-uplift-and-adoption-plan.md](docs/design/archive/pi-sdk-130-uplift-and-adoption-plan.md).
   1.3.0 → 1.4.0 changed no SDK call either and needed no source change — the
   provider list, the SDK-only boundary, the clamp algorithm and pi-ai's own
   `openai` / `@anthropic-ai/sdk` pins are unchanged. What it brought is catalog
   content: OpenRouter models published after the 1.3.0 snapshot. Report and
   reasons:
-  [docs/design/pi-sdk-140-uplift-and-adoption-plan.md](docs/design/pi-sdk-140-uplift-and-adoption-plan.md).
+  [docs/design/pi-sdk-140-uplift-and-adoption-plan.md](docs/design/archive/pi-sdk-140-uplift-and-adoption-plan.md).
   1.4.0 → 1.8.0 changed no SDK call either, but a **default** changed under us: pi
   1.5.1 moved `cacheWarming` from `'streaming'` to `'idle'`, which sends paid requests
   for up to 30 minutes after each answer — the runner never set the field, so it now

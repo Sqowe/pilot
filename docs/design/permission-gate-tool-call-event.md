@@ -10,8 +10,23 @@ tool on the user's machine; phase 0 changes what pi loads into the main process.
 **Baseline:** pi 1.3.0 (`@earendil-works/pi-coding-agent` in this repo's `node_modules`).
 Every pi line cited below is from that copy.
 **Origin:** the 0.87.1 → 1.3.0 uplift,
-[`pi-sdk-130-uplift-and-adoption-plan.md`](./pi-sdk-130-uplift-and-adoption-plan.md) §5 and §6.4,
+[`pi-sdk-130-uplift-and-adoption-plan.md`](./archive/pi-sdk-130-uplift-and-adoption-plan.md) §5 and §6.4,
 item **P**. Supersedes TECHNICAL_DEBTS #13 ("Simplify `beforeToolCall` hook").
+
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** phase 0 (2026-10-20) and phase 1a (2026-10-21) — the gate body is
+>   `src/main/claude/permission-gate.ts:140`, installed through `installPermissionGate`
+>   (`src/main/claude/agent-runner.ts:1633`), with unit tests for every branch and a
+>   session-level test on the faux provider.
+> - **Open:** phase 1 — the gate still goes in through `agent.beforeToolCall`
+>   (`src/main/claude/before-tool-call-hook.ts:100`), and pi 1.8.0 still reads it per run
+>   (`node_modules/@earendil-works/pi-agent-core/dist/agent.js:320`), so an uplift that
+>   stops reading it would disable every check silently. The nested-call marker in the
+>   permission dialog (§3.1) waits with it.
+> - **Note:** open question 2 of §6 is answered in practice — pi discovers no skills of its
+>   own (`src/main/claude/pi-resource-loader.ts:19`), so a workspace's `.pi/skills` and
+>   `.agents/skills` never reach a session.
 
 ---
 
@@ -300,7 +315,7 @@ phase 0 there are none.
    phase 1a. The nested-call marker in the permission dialog (§3.1) is deferred with it.
 4. **Then** — and only then — items that make nested calls possible (codemode) can be
    considered. `tool_search` does not make nested calls (it only activates tools); it is not
-   planned either — [uplift report](./pi-sdk-130-uplift-and-adoption-plan.md) §8.3.
+   planned either — [uplift report](./archive/pi-sdk-130-uplift-and-adoption-plan.md) §8.3.
 
 Manual pass for each phase: permission prompt and each answer, a denied rule, autonomous
 mode, the read-loop block, an MCP tool with a policy, sudo, stop during an open dialog.

@@ -7,12 +7,27 @@ copying the rebuilt extension into `~/.pi/agent/extensions/`.
 **Owner:** @obodnikov
 **Security classification:** **High.** This changes a gate that decides what an LLM-driven agent
 may do on the user's machine.
-**Supersedes in part:** [file-tool-path-permissions.md](file-tool-path-permissions.md) — see §12.
+**Supersedes in part:** [file-tool-path-permissions.md](archive/file-tool-path-permissions.md) — see §12.
 **Related:** [BASH_COMMAND_RESTRICTIONS.md](../../BASH_COMMAND_RESTRICTIONS.md),
 [pi-extensions/bash-restrictions/README.md](../../pi-extensions/bash-restrictions/README.md),
 [archive/pi-bash-restrictions-extension.md](archive/pi-bash-restrictions-extension.md),
 [native-project-trust-alignment.md](native-project-trust-alignment.md),
 `node_modules/@earendil-works/pi-coding-agent/docs/{security,extensions,usage}.md`
+
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** phases 1–8 — the shared path module (`src/shared/path-permissions/`), the
+>   write zone for `write` and `edit`, the bash write-target check, the multi-line reader,
+>   the setting (`src/main/config/config-store.ts:415`) and the settings UI
+>   (`src/renderer/components/settings/SettingsBashCommands.tsx:158`). §13 has no open
+>   items; §15 lists where the build differs from the design.
+> - **Open:** the manual steps of the status line above — the `pi -e` checklist in the
+>   extension README, and copying the rebuilt extension into `~/.pi/agent/extensions/`.
+> - **Note:** the read family (`read`, `grep`, `find`, `ls`) is deliberately outside the zone
+>   — reads ask only for the places where secrets are kept
+>   (`src/shared/bash-restrictions/secret-locations.ts:601`). That gap belongs to the
+>   archived [`file-tool-path-permissions.md`](./archive/file-tool-path-permissions.md) and
+>   is carried in `ROADMAP.md`.
 
 ---
 
@@ -124,20 +139,20 @@ operating-system enforcement later without a second setting.
 
 ## 3. Decisions (locked 2026-10-03 by @obodnikov)
 
-| #   | Decision                      | Resolution                                                                                                                                                                       |
-| --- | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | Meaning of the list for bash  | It **only restricts** where an already-trusted command may visibly write. It never turns an untrusted command into a trusted one.                                                |
-| D2  | Project config file           | May add only directories **inside the project**. Directories outside it (`/tmp`, …) come from the global file only.                                                              |
-| D3  | `denied` and here-documents   | `denied` patterns are matched against here-document bodies, **always**.                                                                                                          |
-| D4  | One list, one module          | Bash and the file tools share one directory list and one path module. This document replaces the config model of [file-tool-path-permissions.md](file-tool-path-permissions.md). |
-| D5  | First version covers writes   | Bash visible write targets, `write`, `edit`. Reading (`read`, `grep`, `find`, `ls`, `glob`, `cat …`) is out of scope.                                                            |
-| D6  | Hosts                         | `pi` extension and Electron app in the same piece of work.                                                                                                                       |
-| D7  | Where the setting lives       | Key `trustedDirectories` in the existing bash-restrictions settings (`.pi/bash-restrictions.json`, `~/.pi/agent/bash-restrictions.json`, and the app's settings).                |
-| D8  | Opt-in                        | Empty or absent list → the write checks are off and decisions are what they are today (apart from change 1 in §1, which is unconditional).                                       |
-| D9  | List set, command lists empty | The bash write check still runs, on every command. A command the scanner cannot read asks; a command with no visible outside write behaves as it does today.                     |
-| D10 | The gate's own config files   | A write to the project or the global `bash-restrictions.json` **always asks**, whatever the list says — through `write`, `edit`, or a visible bash target.                       |
-| D11 | App settings placement        | A third field in the existing Bash Commands panel, with a note that the list also governs `write` and `edit`.                                                                    |
-| D12 | Over-broad entries            | An entry that resolves to the file-system root or to the home directory itself is not accepted. The setting stays on: with no accepted entry left, every write asks.             |
+| #   | Decision                      | Resolution                                                                                                                                                                               |
+| --- | ----------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | Meaning of the list for bash  | It **only restricts** where an already-trusted command may visibly write. It never turns an untrusted command into a trusted one.                                                        |
+| D2  | Project config file           | May add only directories **inside the project**. Directories outside it (`/tmp`, …) come from the global file only.                                                                      |
+| D3  | `denied` and here-documents   | `denied` patterns are matched against here-document bodies, **always**.                                                                                                                  |
+| D4  | One list, one module          | Bash and the file tools share one directory list and one path module. This document replaces the config model of [file-tool-path-permissions.md](archive/file-tool-path-permissions.md). |
+| D5  | First version covers writes   | Bash visible write targets, `write`, `edit`. Reading (`read`, `grep`, `find`, `ls`, `glob`, `cat …`) is out of scope.                                                                    |
+| D6  | Hosts                         | `pi` extension and Electron app in the same piece of work.                                                                                                                               |
+| D7  | Where the setting lives       | Key `trustedDirectories` in the existing bash-restrictions settings (`.pi/bash-restrictions.json`, `~/.pi/agent/bash-restrictions.json`, and the app's settings).                        |
+| D8  | Opt-in                        | Empty or absent list → the write checks are off and decisions are what they are today (apart from change 1 in §1, which is unconditional).                                               |
+| D9  | List set, command lists empty | The bash write check still runs, on every command. A command the scanner cannot read asks; a command with no visible outside write behaves as it does today.                             |
+| D10 | The gate's own config files   | A write to the project or the global `bash-restrictions.json` **always asks**, whatever the list says — through `write`, `edit`, or a visible bash target.                               |
+| D11 | App settings placement        | A third field in the existing Bash Commands panel, with a note that the list also governs `write` and `edit`.                                                                            |
+| D12 | Over-broad entries            | An entry that resolves to the file-system root or to the home directory itself is not accepted. The setting stays on: with no accepted entry left, every write asks.                     |
 
 **Why D1 and the file tools differ.** A `write` call is fully described by its path, so "inside
 a trusted directory" is a complete answer. A bash command can do anything; the directory it

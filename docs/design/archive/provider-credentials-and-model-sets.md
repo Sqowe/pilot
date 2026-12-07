@@ -16,11 +16,12 @@ _how_ they are protected — the encrypted `electron-store` boundary is unchange
 
 > **Reading note.** §§1–6 and §§8–13 are the design and its plan as they were written and
 > approved, left intact. Their line references describe the code before each phase, and 11 of
-> the document's links point at three files that have since been deleted (`useApiConfigState.ts`,
-> `SettingsAPI.tsx`, `ProviderPicker.tsx`). What was built is recorded phase by phase in §7 — the
-> decisions taken with the user, what the read before each phase found, the tests, the reviews and
-> the manual passes — and summed up in §14, which also says where the build departed from the
-> design and lists everything that was noticed and left alone.
+> the document's mentions name three files that have since been deleted (`useApiConfigState.ts`,
+> `SettingsAPI.tsx`, `ProviderPicker.tsx`). Those names are kept as plain text, not as links: the
+> files are gone, and the line numbers beside them belong to them. What was built is recorded
+> phase by phase in §7 — the decisions taken with the user, what the read before each phase
+> found, the tests, the reviews and the manual passes — and summed up in §14, which also says
+> where the build departed from the design and lists everything that was noticed and left alone.
 
 ---
 
@@ -81,7 +82,7 @@ Three consequences, each verified in source:
    profile map, so one key exists in N sets and must be rotated in N places.
 3. **The form does not match the question being asked.** "Which model do I want for this chat?" and
    "what key do I have for Anthropic?" are answered by the same flat form, tracked by one dirty
-   signature ([`buildApiConfigDraftSignature`](../../../src/renderer/hooks/useApiConfigState.ts#L520))
+   signature (`buildApiConfigDraftSignature`, in the deleted `useApiConfigState.ts`)
    and one Save button — so a model tweak can drag a key edit along with it.
 
 ### 1.3 What this change must not disturb
@@ -389,14 +390,14 @@ Side-by-side:
   exist). Each row: name, status dot (configured / key missing / not set, matching the picker's
   existing `StatusDotColor` contract — the type is exported from
   [`SearchableCombobox`](../../../src/renderer/components/SearchableCombobox.tsx), and
-  [`SettingsAPI.tsx:145`](../../../src/renderer/components/settings/SettingsAPI.tsx#L145) is a
+  `SettingsAPI.tsx:145` is a
   consumer, not its definition), and the env-var hint (`ANTHROPIC_API_KEY`) from
   `ProviderCatalogEntry.keyEnvVar` ([`provider-catalog.ts:62`](../../../src/shared/provider-catalog.ts#L62)).
 - **`Configure provider…` dialog** — the existing form, extracted from
-  [`SettingsAPI.tsx`](../../../src/renderer/components/settings/SettingsAPI.tsx) largely verbatim:
-  [`ProviderPicker`](../../../src/renderer/components/ProviderPicker.tsx), API key, protocol selector
+  `SettingsAPI.tsx` largely verbatim:
+  `ProviderPicker`, API key, protocol selector
   (`custom` only), base URL (`formShape.baseUrl`), model is **removed** (it belongs to a set), and
-  the Ollama `Discover` button ([`:337`](../../../src/renderer/components/settings/SettingsAPI.tsx#L337)).
+  the Ollama `Discover` button (`SettingsAPI.tsx:337`).
   Field visibility keeps coming from `ProviderCatalogEntry.formShape`, never from `provider === '…'`
   comparisons.
 - **Diagnostics here.** [`ApiDiagnosticsPanel`](../../../src/renderer/components/ApiDiagnosticsPanel.tsx)
@@ -432,7 +433,7 @@ dialog. Below it:
 
 ### 6.4 Two independent dirty domains
 
-Today one signature ([`buildApiConfigDraftSignature`](../../../src/renderer/hooks/useApiConfigState.ts#L520))
+Today one signature (`buildApiConfigDraftSignature`, in the deleted `useApiConfigState.ts`)
 covers keys, base URLs, models and thinking level for the active set. Splitting storage means
 splitting that too:
 
@@ -449,7 +450,7 @@ This is the single most delicate behavioural change in the plan (§9.2).
 ### 6.5 First run
 
 [`ConfigModal.tsx`](../../../src/renderer/components/ConfigModal.tsx) drives
-[`useApiConfigState`](../../../src/renderer/hooks/useApiConfigState.ts) and is mounted as
+`useApiConfigState` and is mounted as
 `isFirstRun={!isConfigured}` ([`App.tsx:246`](../../../src/renderer/App.tsx#L246)). It becomes a
 two-step wizard so the first screen teaches the new model:
 
@@ -637,7 +638,7 @@ meaningful only in Phase 2, together with real writes.
 The original single-phase plan could not land. Phase 2 is specified as main-process-only ("no UI
 change") while also requiring `profiles` to be dropped from `ApiConfigSet` — but the renderer writes
 that field back on every save. `handleSave`
-([`useApiConfigState.ts:2119-2130`](../../../src/renderer/hooks/useApiConfigState.ts#L2119)) sends
+(`useApiConfigState.ts:2119-2130`) sends
 `profiles` and `activeProfileKey` in its `config.save` payload, and it is the **only** credential
 write path in the app (the other `config.save` callers — `App.tsx:139`,
 `SettingsGeneral.tsx:80`, `SettingsSkills.tsx:388`, `SettingsMemory.tsx:652,2068` — touch unrelated
@@ -661,7 +662,7 @@ split makes that invariant true at an identifiable commit instead of aspirationa
   **The type removal moved to Phase 3**, correcting this plan's "payload change plus a type removal"
   framing. `profiles` is not only written by the renderer, it is what the renderer _reads_ to build
   its form — `buildApiConfigSnapshot`
-  ([`useApiConfigState.ts:458-476`](../../../src/renderer/hooks/useApiConfigState.ts#L458)) hydrates the
+  (`useApiConfigState.ts:458-476`) hydrates the
   API-key, base-URL and model fields from `config.profiles`, and the hook has **zero** references to
   `providerCredentials` / `customEndpoints`. Deleting the field therefore requires teaching the
   renderer the new model, which is Phase 3's described work on the very same helpers. Only the write
@@ -2467,7 +2468,7 @@ coverage. Hence decision #1 (migrate, don't retire).
    ([`:683`](../../../src/main/claude/pi-model-resolution.ts#L683)). The gap is only that
    `ThinkingCapabilities` ([`:624`](../../../src/main/claude/pi-model-resolution.ts#L624)) carries one
    boolean, so "pi knows it doesn't reason" and "pi has never seen it" both render as the factual
-   claim at [`SettingsAPI.tsx:534`](../../../src/renderer/components/settings/SettingsAPI.tsx#L534) /
+   claim at `SettingsAPI.tsx:534` /
    `en.json:403`.
 
 ## 11. Open questions — resolved 2026-10-03
@@ -2483,7 +2484,7 @@ All three became decisions #9–#11 in §2; recorded here with the evidence that
    would be an empty picker for exactly the gateway users most likely to hit it.
 3. ~~Reuse `MAX_CONFIG_SET_COUNT`?~~ **No, separate `MAX_CUSTOM_ENDPOINT_COUNT = 20`** (#11). The
    renderer recovers the cap by parsing the thrown message
-   ([`useApiConfigState.ts:677`](../../../src/renderer/hooks/useApiConfigState.ts#L677)
+   (`useApiConfigState.ts:677`)
    — `/^Config set limit reached: max\s+(\d+)$/`), so one shared constant across two entity types
    would make that parse ambiguous. `MAX_CONFIG_SET_COUNT` is at
    [`config-store.ts:405`](../../../src/main/config/config-store.ts#L405) (not `:318`).

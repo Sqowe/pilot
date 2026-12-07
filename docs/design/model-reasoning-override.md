@@ -7,6 +7,17 @@
 **Follows:** [`thinking-level-per-model.md`](./archive/thinking-level-per-model.md) (shipped `9078c543`)
 and its Custom-endpoint fix (`a5b628d2`). This doc covers the case neither can reach.
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** nothing of §4 — the design was never picked up.
+> - **Open:** the whole design. There is no `reasoning` field on `ApiConfigSet`, and
+>   `ThinkingCapabilities` still has two states: "unknown" is still reported as
+>   "unsupported" (`src/main/claude/pi-model-resolution.ts:693-696`, `:749-753`), which is
+>   the conflation §1 describes.
+> - **Note:** §4.1 is superseded — the field belongs on `ApiConfigSet`, not on
+>   `ProviderProfile` — and its line references were taken against pi 0.80.10 and the code
+>   of July 2026; the app is on pi 1.8.0. Re-check §4.2–§4.4 before starting.
+
 ---
 
 ## 1. Problem

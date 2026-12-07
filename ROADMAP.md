@@ -105,9 +105,11 @@
 The 1.4.0 → 1.8.0 uplift changed no pi SDK call; it pinned pi's cache-warming mode,
 whose new default sends paid requests after each answer, and moved `openai` to
 7.59.0. The 1.3.0 → 1.4.0 uplift shipped as app 1.4.0 (catalog content only —
-[`docs/design/pi-sdk-140-uplift-and-adoption-plan.md`](docs/design/pi-sdk-140-uplift-and-adoption-plan.md));
-the 1.3.0 uplift and its open items are tracked in
-[`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/pi-sdk-130-uplift-and-adoption-plan.md).
+[`docs/design/pi-sdk-140-uplift-and-adoption-plan.md`](docs/design/archive/pi-sdk-140-uplift-and-adoption-plan.md));
+the 1.3.0 uplift shipped as app 1.3.0 — its open items are carried forward here and
+in the archived report
+[`docs/design/pi-sdk-130-uplift-and-adoption-plan.md`](docs/design/archive/pi-sdk-130-uplift-and-adoption-plan.md)
+§8.2. Both reports are archived: they are accurate for what was built, not a to-do list.
 
 - **Cache warming per Model Set — committed (`dfa4ce18`, not pushed or built):** a
   `cacheWarming` field on each set (`off` / `streaming` / `idle`, default `streaming`), shown
@@ -125,7 +127,25 @@ the 1.3.0 uplift and its open items are tracked in
   [`docs/design/permission-gate-tool-call-event.md`](docs/design/permission-gate-tool-call-event.md).
 - **Items A, B, S, F, G** as before: session usage totals, compaction failure narration,
   the bash session-variable policy, edit-diff rendering, the stuck indicator during a
-  permission wait (diagnose first).
+  permission wait (diagnose first). None of them has been started (checked 2026-12-07 —
+  `exposeSessionEnvironment`, `getSessionStats`, `session_compact_failed`,
+  `summarization_retry_*` and `ui_prompt_start` appear nowhere under `src/`).
+- **Item D** (constrained tool sampling for MCP tools) — dropped: pi now sends Anthropic
+  tools non-strict itself and retries non-strict when a schema is refused.
+- **Item TS** (`tool_search` with deferred MCP tools) — decided 2026-10-21: not now; the
+  per-session and per-workspace MCP switches already keep unused servers out of a chat.
+  Revisit when a chat needs a large server whole (EODHD: 100 tools) but uses a few of its
+  tools — then as a per-server choice, not for all.
+- **Item X** (image generation / classifiers through `ModelRuntime.generateImages()` /
+  `classify()`) — later, if a feature asks for it.
+- **The catalogue snapshot falls behind** (1.4.0 report §7.2) — pi's registry is a
+  snapshot of the provider's live model list, so a model published after the release
+  cannot be picked, and a builtin cloud provider cannot be typed into
+  (`src/shared/provider-catalog.ts:90`, `manualModelToggle: false`). Three ways out:
+  keep uplifting pi; merge the live OpenRouter list into the catalog (the app already
+  has a cached client for that API, `src/main/config/openrouter-api.ts`); or let builtin
+  cloud providers accept a typed model id, at the price of no thinking levels for a model
+  the registry does not know.
 - **Investigate after P:** `tool_search` with deferred MCP tools, to keep large MCP schemas
   out of the context.
 - **Opportunistic:** RPC extension-UI types, provider-scoped `env` overrides.
@@ -151,9 +171,15 @@ the 1.3.0 uplift and its open items are tracked in
 
 **Permissions**
 
-- **File-tool path permissions (workspace zone)** — [`docs/design/file-tool-path-permissions.md`](docs/design/file-tool-path-permissions.md).
-  Auto-allow inside-workspace + temp-dir file operations; ask outside. Shared engine
-  for both the app and the `pi` extension; universal tool-agnostic dialog.
+- **File-tool path permissions (workspace zone)** — shipped 2026-10-03 as the write zone
+  (`trustedDirectories`): `write` and `edit` are allowed inside the trusted directories
+  and ask outside; the shared engine and the universal dialog are in place —
+  [`docs/design/trusted-directories.md`](docs/design/trusted-directories.md).
+  **What is left:** the read family (`read`, `grep`, `find`, `ls`) is not checked against
+  the zone — reads ask only for the places where secrets are kept
+  (`src/shared/bash-restrictions/secret-locations.ts:601`). The original plan, with the
+  superseded parts marked, is
+  [`docs/design/archive/file-tool-path-permissions.md`](docs/design/archive/file-tool-path-permissions.md).
 
 **Functional gaps (TECHNICAL_DEBTS P2)**
 

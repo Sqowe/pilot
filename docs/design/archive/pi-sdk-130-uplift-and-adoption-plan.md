@@ -1,15 +1,16 @@
 # Pi SDK 0.87.1 → 1.3.0 — Uplift Report & Adoption Plan
 
 **Created:** 2026-10-20
-**Status:** **Uplift implemented in the working tree** (not committed or released yet).
-Two adoption items shipped with it (§8.1). The rest of §8 is the live adoption backlog.
+**Status:** **Archived 2026-12-07.** The uplift shipped as app 1.3.0 (2026-10-21) — this
+document is history, accurate for what was built, not a to-do list. The two adoption items
+of §8.1 shipped with it; the rest of §8 is carried in `ROADMAP.md`.
 **Author:** AI-assisted design session
 **Baseline before:** 0.87.1 · **after:** 1.3.0 — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` pinned exactly in `package.json`; `pi-agent-core`,
 `pi-tui`, `pi-codemode`, `pi-mcp` and `pi-telemetry` resolve to 1.3.0 transitively.
-**Supersedes:** [`archive/pi-sdk-085-feature-adoption-plan.md`](./archive/pi-sdk-085-feature-adoption-plan.md);
+**Supersedes:** [`archive/pi-sdk-085-feature-adoption-plan.md`](./pi-sdk-085-feature-adoption-plan.md);
 its open items are carried forward in §8.2 under the same letters.
-**Related:** [`permission-gate-tool-call-event.md`](./permission-gate-tool-call-event.md) —
+**Related:** [`permission-gate-tool-call-event.md`](../permission-gate-tool-call-event.md) —
 moving the permission gate to pi's public `tool_call` event, and the workspace-extension
 loading issue found during this uplift (§6.4).
 
@@ -143,7 +144,7 @@ model).
   makes through `ctx.executeTool()` run `this._beforeToolCall(context, parentId)` directly
   (`agent-session.js:405`), not `agent.beforeToolCall` — they would bypass the gate. Nothing in
   the app makes such calls today; the rule and the fix are in `AI_MAIN_PROCESS.md` §1 and the
-  [gate design](./permission-gate-tool-call-event.md).
+  [gate design](../permission-gate-tool-call-event.md).
 
 ## 6. Found on the way (present on 0.87.1 too)
 
@@ -201,7 +202,7 @@ file-backed one with `projectTrusted = options.projectTrusted ?? true`
 (`package-manager.js:1014`). Verified on 0.87.1 and 1.3.0 by loading a probe extension from a
 scratch workspace with the runner's loader options: the extension's code ran. The npm path
 was read, not run. Fixed as phase 0 of
-[`permission-gate-tool-call-event.md`](./permission-gate-tool-call-event.md) §2:
+[`permission-gate-tool-call-event.md`](../permission-gate-tool-call-event.md) §2:
 `src/main/claude/pi-resource-loader.ts` gives the loader an in-memory, untrusted settings
 manager and `noExtensions`; `src/tests/claude/pi-resource-loader-boundary.test.ts` guards it.
 Workspace `.pi/skills` and `.agents/skills` are no longer picked up — accepted. On
@@ -236,19 +237,19 @@ and `~/.agents/skills` on its own, so skills disabled for a session still loaded
 
 ### 8.2 Backlog
 
-| Item   | Feature                                                                                                          | Origin    | Effort | Risk               | Recommendation                                                                             |
-| ------ | ---------------------------------------------------------------------------------------------------------------- | --------- | ------ | ------------------ | ------------------------------------------------------------------------------------------ |
-| **P**  | Permission gate on the public `tool_call` event (phase 0, extension-loading lock-down, done 2026-10-20)          | 1.3.0 gap | M      | Security — confirm | Phase 1 deferred; gate tests first (§8.3) — [design](./permission-gate-tool-call-event.md) |
-| **S**  | Bash session-variable exposure policy                                                                            | 0.85 plan | S      | Low                | Yes                                                                                        |
-| **A**  | Session usage totals via `getSessionStats()`                                                                     | 0.85 plan | S      | Low                | Yes                                                                                        |
-| **B**  | Compaction failure / retry narration (`session_compact_failed`)                                                  | 0.85 plan | S      | Low                | Yes                                                                                        |
-| **F**  | Edit-diff rendering                                                                                              | 0.85 plan | M      | Low                | Yes                                                                                        |
-| **G**  | Waiting on a human as a distinct state                                                                           | 0.85 plan | S      | Low                | Diagnose first                                                                             |
-| **D**  | Constrained tool sampling for MCP tools                                                                          | 0.85 plan | M      | Medium             | Re-scope: pi now falls back to non-strict for Anthropic by itself                          |
-| **TS** | `tool_search` with MCP tools declared `deferred` — schemas stay out of the context until the model looks them up | 0.99.0    | M      | Medium             | **Not now** (decided 2026-10-21, §8.3)                                                     |
-| **H**  | Provider-scoped `env` overrides                                                                                  | 0.80 plan | S      | Low                | Opportunistic                                                                              |
-| **I**  | RPC extension-UI typed surface                                                                                   | 0.80 plan | S      | Low                | Opportunistic                                                                              |
-| **X**  | Image generation / classifiers through `ModelRuntime.generateImages()` / `classify()`                            | 0.99.0    | L      | —                  | Later, if a feature asks                                                                   |
+| Item   | Feature                                                                                                          | Origin    | Effort | Risk               | Recommendation                                                                              |
+| ------ | ---------------------------------------------------------------------------------------------------------------- | --------- | ------ | ------------------ | ------------------------------------------------------------------------------------------- |
+| **P**  | Permission gate on the public `tool_call` event (phase 0, extension-loading lock-down, done 2026-10-20)          | 1.3.0 gap | M      | Security — confirm | Phase 1 deferred; gate tests first (§8.3) — [design](../permission-gate-tool-call-event.md) |
+| **S**  | Bash session-variable exposure policy                                                                            | 0.85 plan | S      | Low                | Yes                                                                                         |
+| **A**  | Session usage totals via `getSessionStats()`                                                                     | 0.85 plan | S      | Low                | Yes                                                                                         |
+| **B**  | Compaction failure / retry narration (`session_compact_failed`)                                                  | 0.85 plan | S      | Low                | Yes                                                                                         |
+| **F**  | Edit-diff rendering                                                                                              | 0.85 plan | M      | Low                | Yes                                                                                         |
+| **G**  | Waiting on a human as a distinct state                                                                           | 0.85 plan | S      | Low                | Diagnose first                                                                              |
+| **D**  | Constrained tool sampling for MCP tools                                                                          | 0.85 plan | M      | Medium             | Re-scope: pi now falls back to non-strict for Anthropic by itself                           |
+| **TS** | `tool_search` with MCP tools declared `deferred` — schemas stay out of the context until the model looks them up | 0.99.0    | M      | Medium             | **Not now** (decided 2026-10-21, §8.3)                                                      |
+| **H**  | Provider-scoped `env` overrides                                                                                  | 0.80 plan | S      | Low                | Opportunistic                                                                               |
+| **I**  | RPC extension-UI typed surface                                                                                   | 0.80 plan | S      | Low                | Opportunistic                                                                               |
+| **X**  | Image generation / classifiers through `ModelRuntime.generateImages()` / `classify()`                            | 0.99.0    | L      | —                  | Later, if a feature asks                                                                    |
 
 Details of S, A, B, D, F, G, H, I are unchanged from the archived plan; every surface they
 consume still exists in 1.3.0 (`exposeSessionEnvironment`, `getSessionStats`,

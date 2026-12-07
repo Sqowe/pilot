@@ -13,6 +13,11 @@ from this design. Extracts and supersedes
 > **Reading note.** §§1-8 are the original design, left intact as written. Line references
 > and the "Today" column in §3 describe the pre-implementation codebase and have since
 > drifted. §9 records what was actually built.
+>
+> One drift worth naming: the UI column of §3 names `SettingsAPI.tsx`, which the split of
+> Settings → API into the Providers and Model Sets tabs retired. The thinking-level control
+> lives in `ModelFieldsSection.tsx` now — the links point there, the line numbers in the
+> labels are the old file's.
 
 ---
 
@@ -88,7 +93,7 @@ only the boolean at the front needs to become a level.
 | Type         | [`types/index.ts:897,983`](../../../src/renderer/types/index.ts#L897)                                                       | `enableThinking: boolean`           |
 | Read/hydrate | `useApiConfigState.ts` (`enableThinking`), `config-store.ts` `projectFromConfigSet` / `normalizeConfigSet`                  | boolean                             |
 | Consumption  | [`agent-runner.ts:2846-2850`](../../../src/main/claude/agent-runner.ts#L2846)                                               | `enableThinking ? 'medium' : 'off'` |
-| UI           | [`SettingsAPI.tsx:529-548`](../../../src/renderer/components/settings/SettingsAPI.tsx#L529)                                 | `<input type="checkbox">`           |
+| UI           | [`SettingsAPI.tsx:529-548`](../../../src/renderer/components/settings/ModelFieldsSection.tsx#L250)                          | `<input type="checkbox">`           |
 | i18n         | `i18n/locales/{en,zh,ru,hu}.json` — `api.enableThinking*` (en.json:365-367)                                                 | 3 keys × 4 locales                  |
 
 ## 4. Design — "inherit, don't replicate"
@@ -155,7 +160,7 @@ we never emit a level the model can't take.
 
 ### 4.4 Renderer — segmented level control (M)
 
-Replace the checkbox in [`SettingsAPI.tsx`](../../../src/renderer/components/settings/SettingsAPI.tsx)
+Replace the checkbox in [`SettingsAPI.tsx`](../../../src/renderer/components/settings/ModelFieldsSection.tsx)
 with a segmented selector driven by `config.getThinkingLevels(provider, model, …)`:
 
 - `supportsThinking === false` → hide the control (or render disabled with a hint).

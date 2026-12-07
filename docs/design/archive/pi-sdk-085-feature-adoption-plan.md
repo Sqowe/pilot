@@ -2,18 +2,18 @@
 
 > ## 🗄️ Archived — 2026-10-20
 >
-> **Superseded by [`pi-sdk-130-uplift-and-adoption-plan.md`](../pi-sdk-130-uplift-and-adoption-plan.md)**
+> **Superseded by [`pi-sdk-130-uplift-and-adoption-plan.md`](./pi-sdk-130-uplift-and-adoption-plan.md)**
 > after the 0.87.1 → 1.3.0 uplift. Of the items below only Item E was ever closed (verified
 > 2026-09-09, no change needed). Every open item was carried forward under the same letter;
 > each surface it consumes was re-checked in the 1.3.0 package and still exists:
 >
-> | Item here                            | Now tracked as                                                  | What changed in 1.3.0                                                                                                                         |
-> | ------------------------------------ | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-> | **S** — bash session-variable policy | [`pi-sdk-130`](../pi-sdk-130-uplift-and-adoption-plan.md) **S** | Nothing: `exposeSessionEnvironment` is still on the bash and powershell tool options.                                                         |
-> | **A** — session usage totals         | [`pi-sdk-130`](../pi-sdk-130-uplift-and-adoption-plan.md) **A** | Nothing: `AgentSession.getSessionStats()` is unchanged.                                                                                       |
-> | **B** — compaction failure narration | [`pi-sdk-130`](../pi-sdk-130-uplift-and-adoption-plan.md) **B** | Nothing: `session_compact_failed` and the `summarization_retry_*` events are still emitted.                                                   |
-> | **D** — constrained tool sampling    | [`pi-sdk-130`](../pi-sdk-130-uplift-and-adoption-plan.md) **D** | Narrowed: pi now sends Anthropic tools non-strict when a schema uses keywords strict mode rejects, and retries non-strict when it is refused. |
-> | **F**, **G**, **H**, **I**           | [`pi-sdk-130`](../pi-sdk-130-uplift-and-adoption-plan.md) same  | Nothing.                                                                                                                                      |
+> | Item here                            | Now tracked as                                                 | What changed in 1.3.0                                                                                                                         |
+> | ------------------------------------ | -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+> | **S** — bash session-variable policy | [`pi-sdk-130`](./pi-sdk-130-uplift-and-adoption-plan.md) **S** | Nothing: `exposeSessionEnvironment` is still on the bash and powershell tool options.                                                         |
+> | **A** — session usage totals         | [`pi-sdk-130`](./pi-sdk-130-uplift-and-adoption-plan.md) **A** | Nothing: `AgentSession.getSessionStats()` is unchanged.                                                                                       |
+> | **B** — compaction failure narration | [`pi-sdk-130`](./pi-sdk-130-uplift-and-adoption-plan.md) **B** | Nothing: `session_compact_failed` and the `summarization_retry_*` events are still emitted.                                                   |
+> | **D** — constrained tool sampling    | [`pi-sdk-130`](./pi-sdk-130-uplift-and-adoption-plan.md) **D** | Narrowed: pi now sends Anthropic tools non-strict when a schema uses keywords strict mode rejects, and retries non-strict when it is refused. |
+> | **F**, **G**, **H**, **I**           | [`pi-sdk-130`](./pi-sdk-130-uplift-and-adoption-plan.md) same  | Nothing.                                                                                                                                      |
 >
 > Kept as as-built history. Baseline below is **0.85.1**; the codebase is now on 1.3.0.
 
@@ -23,10 +23,10 @@ not started.
 **Author:** AI-assisted design session
 **Baseline today:** **0.85.1** — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` are both pinned there
-([`package.json:84-85`](../../package.json#L84)). `pi-agent-core` and `pi-tui` resolve
+([`package.json:84-85`](../../../package.json#L84)). `pi-agent-core` and `pi-tui` resolve
 to 0.85.1 transitively; `typebox` resolves to 1.3.7.
-**Supersedes:** [`archive/pi-sdk-080-feature-adoption-plan.md`](./archive/pi-sdk-080-feature-adoption-plan.md)
-and [`archive/pi-sdk-082-feature-adoption-plan.md`](./archive/pi-sdk-082-feature-adoption-plan.md).
+**Supersedes:** [`archive/pi-sdk-080-feature-adoption-plan.md`](./pi-sdk-080-feature-adoption-plan.md)
+and [`archive/pi-sdk-082-feature-adoption-plan.md`](./pi-sdk-082-feature-adoption-plan.md).
 Both are archived; everything still worth doing was carried into §5 and §6 below, and
 §10 records what was dropped and why.
 **Source of capabilities:** the pi CHANGELOG entries for 0.82.1 → 0.85.1, each claim
@@ -49,7 +49,7 @@ The 0.82.0 → 0.85.1 uplift covers nine releases. The uplift itself is done and
 should consume, plus the backlog inherited from the two predecessor plans.
 
 Guiding principles, unchanged from both predecessors and consistent with
-[`ARCHITECTURE.md`](../../ARCHITECTURE.md):
+[`ARCHITECTURE.md`](../../../ARCHITECTURE.md):
 
 - **Consume, never fork.** Every item is a pure consumer of a public SDK surface.
 - **SDK-only, never the `pi` CLI's workflow** (`ARCHITECTURE.md` §4.1).
@@ -118,7 +118,7 @@ from the changelog and will be needed again at the next uplift.
 break the app. The changelog says the cumulative `message` and
 `assistantMessageEvent.partial` fields were removed to stop quadratic output growth. This
 app depends on `partial` at
-[`agent-runner.ts:3792`](../../src/main/claude/agent-runner.ts#L3792), where it reads the
+[`agent-runner.ts:3792`](../../../src/main/claude/agent-runner.ts#L3792), where it reads the
 tool name and tool call id out of a `toolcall_start` event. Had that field gone away, tool
 cards would have rendered as `unknown` and been assigned a random id that never matched
 the later completion event, leaving spinners running forever.
@@ -131,7 +131,7 @@ that also re-adds `id` and `toolName` for the wire format). The in-process
 (`dist/core/extensions/types.d.ts:596-601`), and pi-ai's `toolcall_start` variant still
 declares `partial: AssistantMessage` (`pi-ai/dist/types.d.ts:442-445`). This app
 subscribes in-process through `piSession.subscribe()`
-([`agent-runner.ts:3727`](../../src/main/claude/agent-runner.ts#L3727)) and never crosses
+([`agent-runner.ts:3727`](../../../src/main/claude/agent-runner.ts#L3727)) and never crosses
 that serialization boundary.
 
 > **Consequence for later.** If this app ever moves its event consumption to the RPC
@@ -140,15 +140,15 @@ that serialization boundary.
 
 The rest of the audit:
 
-| Breaking change                                                                       | Why it does not apply here                                                                                                                                                                                                                                              |
-| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0.83.0 — TypeBox 1.3.7 removes `Type.Base`, `Type.Promise`, `Value.Mutate` and others | Only `Type.Unsafe`, `Object`, `Union`, `Literal`, `String`, `Integer`, `Optional` are used, all still supported; `typebox: ^1.1.38` already resolved to 1.3.7                                                                                                           |
-| 0.84.0 — `ModelRuntime.setRuntimeApiKey()` options argument changed                   | Signature is `(providerId, apiKey, options?)` (`dist/core/model-runtime.d.ts:82`); called with two arguments at [`agent-runner.ts:71`](../../src/main/claude/agent-runner.ts#L71) and [`claude-sdk-one-shot.ts:236`](../../src/main/claude/claude-sdk-one-shot.ts#L236) |
-| 0.84.0 — `getApiKeyAndHeaders()` returns nullable header values                       | Not used anywhere in `src/`                                                                                                                                                                                                                                             |
-| 0.84.0 — `ModelRegistry.refresh()` signature change                                   | Not used                                                                                                                                                                                                                                                                |
-| 0.84.0 — `ModelsStreamTransforms` renamed                                             | Not used                                                                                                                                                                                                                                                                |
-| 0.84.0 — pi-agent-core v4 lane-based session rewrite                                  | `pi-agent-core` is not imported; one comment references it                                                                                                                                                                                                              |
-| 0.84.3 — `GoogleThinkingLevel` renamed                                                | Not used                                                                                                                                                                                                                                                                |
+| Breaking change                                                                       | Why it does not apply here                                                                                                                                                                                                                                                    |
+| ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0.83.0 — TypeBox 1.3.7 removes `Type.Base`, `Type.Promise`, `Value.Mutate` and others | Only `Type.Unsafe`, `Object`, `Union`, `Literal`, `String`, `Integer`, `Optional` are used, all still supported; `typebox: ^1.1.38` already resolved to 1.3.7                                                                                                                 |
+| 0.84.0 — `ModelRuntime.setRuntimeApiKey()` options argument changed                   | Signature is `(providerId, apiKey, options?)` (`dist/core/model-runtime.d.ts:82`); called with two arguments at [`agent-runner.ts:71`](../../../src/main/claude/agent-runner.ts#L71) and [`claude-sdk-one-shot.ts:236`](../../../src/main/claude/claude-sdk-one-shot.ts#L236) |
+| 0.84.0 — `getApiKeyAndHeaders()` returns nullable header values                       | Not used anywhere in `src/`                                                                                                                                                                                                                                                   |
+| 0.84.0 — `ModelRegistry.refresh()` signature change                                   | Not used                                                                                                                                                                                                                                                                      |
+| 0.84.0 — `ModelsStreamTransforms` renamed                                             | Not used                                                                                                                                                                                                                                                                      |
+| 0.84.0 — pi-agent-core v4 lane-based session rewrite                                  | `pi-agent-core` is not imported; one comment references it                                                                                                                                                                                                                    |
+| 0.84.3 — `GoogleThinkingLevel` renamed                                                | Not used                                                                                                                                                                                                                                                                      |
 
 A clean typecheck and a full green test run are consistent with this reading, though
 neither would have caught a runtime-only field removal — which is why the `partial`
@@ -196,14 +196,14 @@ manager reports a file**.
 
 `exposeSessionEnvironment` defaults to true (`dist/core/tools/bash.d.ts:64-65`), and this
 app passes no options to `createCodingTools(effectiveCwd)`
-([`agent-runner.ts:3194`](../../src/main/claude/agent-runner.ts#L3194)), so the default
+([`agent-runner.ts:3194`](../../../src/main/claude/agent-runner.ts#L3194)), so the default
 applies. `ToolsOptions.bash` is the only way to change it
 (`dist/core/tools/index.d.ts:25-34, 40`).
 
 ### 4.2 `PI_SESSION_FILE` is never set in this app
 
 The app creates its pi session in exactly one place
-([`agent-runner.ts:3384-3394`](../../src/main/claude/agent-runner.ts#L3384)) and passes
+([`agent-runner.ts:3384-3394`](../../../src/main/claude/agent-runner.ts#L3384)) and passes
 `PiSessionManager.inMemory()`. In pi that is
 `new SessionManager(cwd, "", undefined, false, ...)`
 (`dist/core/session-manager.js:1254-1256`) — no session file, no persistence. The
@@ -231,9 +231,9 @@ migrating the other's files in place, with no way back for the older one.
 
 There is also no reason to want it. The app already owns conversation history: sessions,
 messages and trace steps live in its own SQLite database at `<userData>/data/cowork.db`
-([`database.ts:232-234`](../../src/main/db/database.ts#L232), schema at `:255-291`), with
-memory in `<userData>/memory` ([`index.ts:1062`](../../src/main/index.ts#L1062)) and its own
-export paths in [`src/main/chat/`](../../src/main/chat/). Switching to pi's session files
+([`database.ts:232-234`](../../../src/main/db/database.ts#L232), schema at `:255-291`), with
+memory in `<userData>/memory` ([`index.ts:1062`](../../../src/main/index.ts#L1062)) and its own
+export paths in [`src/main/chat/`](../../../src/main/chat/). Switching to pi's session files
 would add nothing and mix two products' histories in one directory.
 
 > **Correction (2026-09-09).** An earlier revision of this plan stated that a
@@ -245,7 +245,7 @@ would add nothing and mix two products' histories in one directory.
 **The conclusion rests on one unannotated call.** `inMemory()` is the third instance of the
 SDK-only rule, alongside `modelsPath: null` and `allowModelNetwork: false` — but those two
 are named in the `ARCHITECTURE.md` §4.1 table and enforced visibly in
-[`shared-auth.ts:18-22`](../../src/main/claude/shared-auth.ts#L18), whereas the session
+[`shared-auth.ts:18-22`](../../../src/main/claude/shared-auth.ts#L18), whereas the session
 choice appears nowhere in the architecture document and carries no comment at the call
 site. Anyone changing it would see a lone `inMemory()` and no reason not to. §4.5 closes
 that gap.
@@ -271,7 +271,7 @@ exposure off removes the line too.
 Ordinary commands go through pi's bash tool and receive the four variables. Commands
 carrying `sudo` are re-spawned by the app itself —
 `spawn(shell, shellArgs, { stdio, cwd: effectiveCwd })` at
-[`agent-runner.ts:1893-1896`](../../src/main/claude/agent-runner.ts#L1893), with no `env`
+[`agent-runner.ts:1893-1896`](../../../src/main/claude/agent-runner.ts#L1893), with no `env`
 option — so they inherit the main-process environment and see none of them.
 
 The same command therefore observes a different environment depending on whether it
@@ -298,7 +298,7 @@ boundary is documented for two cases and silent for the third. Three small piece
 
 1. **Name it in `ARCHITECTURE.md` §4.1**, as a row beside `modelsPath: null` and
    `allowModelNetwork: false`, since it is the same rule applied to sessions.
-2. **Comment the call site** at [`agent-runner.ts:3394`](../../src/main/claude/agent-runner.ts#L3394),
+2. **Comment the call site** at [`agent-runner.ts:3394`](../../../src/main/claude/agent-runner.ts#L3394),
    so the reason is visible where the change would be made.
 3. **Add a regression test** asserting the session manager reports no session file. This is
    the part that actually holds: it fails if the boundary is crossed, whereas prose only
@@ -307,7 +307,7 @@ boundary is documented for two cases and silent for the third. Three small piece
 
 > **Done (2026-09-09).** All three shipped: the `ARCHITECTURE.md` §4.1 paragraph, the
 > comment at the call site, and
-> [`sdk-only-session-isolation.test.ts`](../../src/tests/claude/sdk-only-session-isolation.test.ts).
+> [`sdk-only-session-isolation.test.ts`](../../../src/tests/claude/sdk-only-session-isolation.test.ts).
 > The test asserts both halves independently — that the SDK's `inMemory()` still means "no
 > file" (an uplift could change that) and that the runner still asks for it — and was
 > verified to fail when the construction is swapped for a file-backed one. It is the first
@@ -383,7 +383,7 @@ nothing is shown either.
 
 Unchanged in substance: `Tool.constrainedSampling?: false | ConstrainedSamplingConfig`
 (`pi-ai/dist/types.d.ts:383-388`) would be added to the tool definitions built in
-`buildMcpCustomTools` ([`agent-runner.ts:451-484`](../../src/main/claude/agent-runner.ts#L451)),
+`buildMcpCustomTools` ([`agent-runner.ts:451-484`](../../../src/main/claude/agent-runner.ts#L451)),
 where third-party MCP `inputSchema`s are wrapped verbatim with `Type.Unsafe`.
 
 The correctness caveat also stands: third-party MCP schemas are frequently not written to
@@ -410,9 +410,9 @@ The one substantive leftover. The SDK exports `generateDiffString`,
 actually changed **without adding a diff library**.
 
 Today there is no diff rendering at all:
-[`toolHelpers.tsx`](../../src/renderer/components/message/toolHelpers.tsx) maps `edit` to
+[`toolHelpers.tsx`](../../../src/renderer/components/message/toolHelpers.tsx) maps `edit` to
 a pencil icon and the label `Edit <path>`, and
-[`ToolUseBlock.tsx:197-198`](../../src/renderer/components/message/ToolUseBlock.tsx#L197-L198)
+[`ToolUseBlock.tsx:197-198`](../../../src/renderer/components/message/ToolUseBlock.tsx#L197-L198)
 renders the tool input into a `<pre>` as raw `JSON.stringify(block.input, null, 2)`. The
 user sees escaped `old_string` / `new_string` blobs.
 
@@ -435,7 +435,7 @@ removed as buggy and low-value. There is no target left to verify against.
 ### 6.3 Item I — RPC extension-UI typed surface
 
 Types-only. The IPC/RPC bridge and
-[`agent-runtime-extension.ts`](../../src/main/extensions/agent-runtime-extension.ts) use
+[`agent-runtime-extension.ts`](../../../src/main/extensions/agent-runtime-extension.ts) use
 this app's own interfaces where they mirror pi's extension-UI protocol; adopting the
 exported types reduces drift. **Effort:** S. **Risk:** Low. Opportunistic.
 
@@ -453,11 +453,11 @@ exported types reduces drift. **Effort:** S. **Risk:** Low. Opportunistic.
 
 **Conclusion: no regression, and nothing to change.** The two values cannot diverge here.
 Both originate from the same `effectiveCwd`, and `effectiveCwd` is part of
-`sessionRuntimeSignature` ([`agent-runner.ts:2823`](../../src/main/claude/agent-runner.ts#L2823)).
+`sessionRuntimeSignature` ([`agent-runner.ts:2823`](../../../src/main/claude/agent-runner.ts#L2823)).
 When the working directory changes, the signature changes, the cached pi session is disposed
-and rebuilt ([`agent-runner.ts:2837-2846`](../../src/main/claude/agent-runner.ts#L2837)), and
+and rebuilt ([`agent-runner.ts:2837-2846`](../../../src/main/claude/agent-runner.ts#L2837)), and
 `createCodingTools(effectiveCwd)` runs again with the new value
-([`agent-runner.ts:3194`](../../src/main/claude/agent-runner.ts#L3194)). A session is only
+([`agent-runner.ts:3194`](../../../src/main/claude/agent-runner.ts#L3194)). A session is only
 reused when the working directory did not change.
 
 > This was investigated on the hypothesis that tools could be left resolving paths against a
@@ -471,12 +471,12 @@ reused when the working directory did not change.
 There is **no path-containment check on the built-in file tools at all** — so there was
 nothing for the `ctx.cwd` fix to weaken:
 
-- `PathGuard` ([`path-guard.ts`](../../src/main/sandbox/path-guard.ts)) is exported from
+- `PathGuard` ([`path-guard.ts`](../../../src/main/sandbox/path-guard.ts)) is exported from
   `sandbox/index.ts` and **called from nowhere**.
 - `ToolExecutor` and `SandboxToolExecutor` both hold `isPathWithinRoot` checks, and neither
   class is ever constructed — they are the dead code already filed as TECHNICAL_DEBTS #1.
 - The permission gate reads `cwdRef.value` for exactly one purpose: the read-loop guard
-  ([`agent-runner.ts:1627`](../../src/main/claude/agent-runner.ts#L1627)). It is not a zone
+  ([`agent-runner.ts:1627`](../../../src/main/claude/agent-runner.ts#L1627)). It is not a zone
   check.
 
 So today a file-tool path is governed by the permission rules (`decidePermission`, which
@@ -497,16 +497,16 @@ tracks nesting depth in `uiPromptDepth` and fires only on the outermost prompt.
 **They will not fire for this app's permission dialog.** They cover extension `ctx.ui`
 prompts, whereas this app's gate replaces `agent.beforeToolCall` with its own
 `BeforeToolCallHook` and prompts over its own IPC channel
-([`agent-runner.ts:1579-1618`](../../src/main/claude/agent-runner.ts#L1579)). pi has no
+([`agent-runner.ts:1579-1618`](../../../src/main/claude/agent-runner.ts#L1579)). pi has no
 knowledge of that wait.
 
 **But half of this item is already built.** The app already tracks how many permission
 dialogs are open, in `permissionWaitState`
-([`agent-runner.ts:656`](../../src/main/claude/agent-runner.ts#L656)) — structured much
+([`agent-runner.ts:656`](../../../src/main/claude/agent-runner.ts#L656)) — structured much
 like pi's: a `count` incremented on entry
-([`agent-runner.ts:1695-1701`](../../src/main/claude/agent-runner.ts#L1695)) and cleared
+([`agent-runner.ts:1695-1701`](../../../src/main/claude/agent-runner.ts#L1695)) and cleared
 only when it returns to zero
-([`agent-runner.ts:1773-1782`](../../src/main/claude/agent-runner.ts#L1773)), with a
+([`agent-runner.ts:1773-1782`](../../../src/main/claude/agent-runner.ts#L1773)), with a
 `runId` guard so a stale dialog resolving after a restart becomes a no-op. Parallel tool
 calls are handled.
 
@@ -514,17 +514,17 @@ So the app knows precisely when a wait on a human starts and ends. What it does 
 tell the renderer: there is no `sendToRenderer` call anywhere between entry and exit. The
 state feeds exactly one consumer — suppressing the inactivity timer so the agent is not
 aborted while someone is deciding
-([`agent-runner.ts:3700-3706`](../../src/main/claude/agent-runner.ts#L3700)).
+([`agent-runner.ts:3700-3706`](../../../src/main/claude/agent-runner.ts#L3700)).
 
 That makes the change small: emit two events from the transitions that already exist.
 
 **The diagnosis has to come first, though.** The known-limitation comment
-([`agent-runner.ts:1574-1577`](../../src/main/claude/agent-runner.ts#L1574)) records a
+([`agent-runner.ts:1574-1577`](../../../src/main/claude/agent-runner.ts#L1574)) records a
 symptom — the renderer misses UI update events and a loading spinner may not clear — but
 not a cause, and the cause is not established anywhere in the code. What is visible is
 that the global `isLoading` flag is cleared only on a `session.status` other than
-`running`, or on an error ([`useIPC.ts:165-170`](../../src/renderer/hooks/useIPC.ts#L165),
-[`useIPC.ts:359`](../../src/renderer/hooks/useIPC.ts#L359)) — which suggests the stuck
+`running`, or on an error ([`useIPC.ts:165-170`](../../../src/renderer/hooks/useIPC.ts#L165),
+[`useIPC.ts:359`](../../../src/renderer/hooks/useIPC.ts#L359)) — which suggests the stuck
 indicator is a per-tool trace card left in `running` rather than the global flag. That is
 a hypothesis, not a finding.
 
@@ -547,13 +547,13 @@ timer already has a working workaround.
 - **Anthropic gateway bearer auth (0.82.1).** `ANTHROPIC_AUTH_TOKEN` authenticates against
   Anthropic-compatible gateways that require `Authorization: Bearer`, and covers
   compaction and branch summaries too. Directly relevant to the kiro-gateway setup
-  documented in [`docs/guides/kiro-gateway-enterprise-setup.md`](../guides/kiro-gateway-enterprise-setup.md).
+  documented in [`docs/guides/kiro-gateway-enterprise-setup.md`](../../guides/kiro-gateway-enterprise-setup.md).
 - **RPC `clear_queue` (0.84.4).** Retrieves and removes queued steering and follow-up
   messages. Only useful if this app grows a queue surface.
 - **Terminating blocked tool calls (0.84.1).** An extension `tool_call` handler can stop
   an all-terminating batch without another model round-trip, via `terminate?: boolean`
   (`dist/core/extensions/types.d.ts:824-826`). Adjacent to the deny path in
-  [`before-tool-call-hook.ts`](../../src/main/claude/before-tool-call-hook.ts), but this
+  [`before-tool-call-hook.ts`](../../../src/main/claude/before-tool-call-hook.ts), but this
   app gates through `beforeToolCall` rather than extension handlers, so it is an alignment
   option and not a migration.
 - **`SessionManager.inMemory()` restoration (0.85.0)** and **persistent Claude thinking
@@ -601,25 +601,25 @@ Unchanged from the predecessor plans, and still accurate:
 
 Recorded so these are not rediscovered and re-proposed at the next uplift.
 
-| Dropped                                               | Reason                                                                                               |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| 0.82 Item A1 — capture compaction usage by hand       | `getSessionStats()` already aggregates it; doing it manually would double-count (§5.1)               |
-| 0.80 §5.3 — Mistral prompt-cache accounting check     | Its verification target, the "CH" cache-hit display, was itself removed as buggy and low-value       |
-| 0.82 Item C — "expose four, suppress one" via forking | Unnecessary: a `spawnHook` can mask a single variable (§4.2)                                         |
-| 0.80 §4.1 items 1–2 — `CONFIG_DIR_NAME` hardening     | Shipped 2026-07-18                                                                                   |
-| 0.80 §3.1 — compaction transparency                   | Shipped                                                                                              |
-| 0.80 §3.2 — prompt-cache hit visibility               | Deliberately removed 2026-07-17                                                                      |
-| 0.80 §5.4 — thinking-level surface                    | Shipped 2026-07-20; design in [`thinking-level-per-model.md`](./archive/thinking-level-per-model.md) |
+| Dropped                                               | Reason                                                                                         |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| 0.82 Item A1 — capture compaction usage by hand       | `getSessionStats()` already aggregates it; doing it manually would double-count (§5.1)         |
+| 0.80 §5.3 — Mistral prompt-cache accounting check     | Its verification target, the "CH" cache-hit display, was itself removed as buggy and low-value |
+| 0.82 Item C — "expose four, suppress one" via forking | Unnecessary: a `spawnHook` can mask a single variable (§4.2)                                   |
+| 0.80 §4.1 items 1–2 — `CONFIG_DIR_NAME` hardening     | Shipped 2026-07-18                                                                             |
+| 0.80 §3.1 — compaction transparency                   | Shipped                                                                                        |
+| 0.80 §3.2 — prompt-cache hit visibility               | Deliberately removed 2026-07-17                                                                |
+| 0.80 §5.4 — thinking-level surface                    | Shipped 2026-07-20; design in [`thinking-level-per-model.md`](./thinking-level-per-model.md)   |
 
 ### Still live elsewhere, not folded in here
 
 Two designs were extracted from the 0.80 plan into their own documents and remain
 independent — they are **not** superseded by this plan:
 
-- [`native-project-trust-alignment.md`](./native-project-trust-alignment.md) — Phase 0,
+- [`native-project-trust-alignment.md`](../native-project-trust-alignment.md) — Phase 0,
   not started. A security epic spanning five trust surfaces. Note that Item E (§7.1)
   touches the same boundary and should be sequenced with an eye to it.
-- [`model-reasoning-override.md`](./model-reasoning-override.md) — Design, not started.
+- [`model-reasoning-override.md`](../model-reasoning-override.md) — Design, not started.
 
 ---
 

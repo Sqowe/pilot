@@ -7,6 +7,16 @@
 `plugin-runtime-service.ts`, `main/index.ts`, `preload/index.ts`, `renderer/types`,
 `SettingsSkills.tsx`, `PluginGitHubInstallDialog.tsx`, locales
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** the whole design — the URL parsing (`src/shared/plugin-github-url.ts`), the
+>   fetching (`src/main/skills/plugin-github-source.ts`), the install and the update, the
+>   IPC and the dialog
+>   (`src/renderer/components/settings/PluginGitHubInstallDialog.tsx`), with the tests the
+>   design lists (`src/tests/skills/plugin-github-url.test.ts`,
+>   `src/tests/settings/plugin-github-ui.test.ts`).
+> - **Open:** none.
+
 ---
 
 ## Problem

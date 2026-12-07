@@ -11,6 +11,19 @@ boundary and does not belong in it.
 **Security classification:** **High.** These gates decide whether an LLM-driven agent may act
 on the user's machine.
 
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** nothing — phase 1, the investigation, has not been started.
+> - **Open:** the whole epic. pi's surface is still there and unchanged
+>   (`node_modules/@earendil-works/pi-coding-agent/dist/core/project-trust.d.ts:14`,
+>   `trust-manager.d.ts:28`, `agent-session-runtime.d.ts:87`); the app only sets
+>   `projectTrusted: false` for its in-memory settings
+>   (`src/main/claude/pi-resource-loader.ts:43`).
+> - **Note:** two things have moved under this doc. The question the re-check note below
+>   reopened on 2026-09-09 — consolidation, or "reuse pi's resolver, keep our storage" — has
+>   not been answered. And §3's list of five app-owned trust surfaces is out of date: the
+>   write zone, the secret locations and the app-data gate came after it.
+
 ---
 
 > ## ⚠️ Re-checked against pi 0.85.1 — 2026-09-09

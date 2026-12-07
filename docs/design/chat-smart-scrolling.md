@@ -1,8 +1,19 @@
 # Chat Smart Scrolling — Design
 
 **Created:** 2026-05-31
-**Status:** Concept
+**Status:** Concept — part 1 shipped, parts 2.2 and 2.3 not started
 **Author:** AI-assisted design session
+
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** §2.1, the sticky day separator — but by CSS `position: sticky`
+>   (`src/renderer/components/message/DateSeparator.tsx:18`), not by the
+>   `IntersectionObserver` and the overlay this design describes. The separator is
+>   always visible, which settles the first open question of §5.
+> - **Open:** §2.2 (click the separator to jump) and §2.3 (jump-to-date picker) — the
+>   separator carries no click handler at all. The other two open questions of §5 stand.
+> - **Note:** this is a concept note from May 2026; §3's plan and §5's questions were
+>   written before the day separators existed.
 
 ---
 

@@ -1,15 +1,17 @@
 # Pi SDK 1.3.0 → 1.4.0 — Uplift Report
 
 **Created:** 2026-10-23
-**Status:** **Uplift implemented** — `package.json` pins 1.4.0, the lock file is updated,
-the gates are green. Not committed, not built, not released.
+**Status:** **Archived 2026-12-07.** The uplift shipped as app 1.4.0 (2026-10-23) — this
+document is history, accurate for what was built, not a to-do list. §7.1 and §7.3 were
+closed by [`model-picker-picked-vs-typed.md`](../model-picker-picked-vs-typed.md); §7.2
+(the catalogue snapshot falls behind) is carried in `ROADMAP.md`.
 **Author:** AI-assisted session
 **Baseline before:** 1.3.0 · **after:** 1.4.0 — `@earendil-works/pi-ai` and
 `@earendil-works/pi-coding-agent` pinned exactly in `package.json`; `pi-agent-core`,
 `pi-tui`, `pi-codemode`, `pi-mcp` and `pi-telemetry` resolve to 1.4.0 transitively.
 App version 1.3.3 → **1.4.0**.
 **Related:** [`pi-sdk-130-uplift-and-adoption-plan.md`](./pi-sdk-130-uplift-and-adoption-plan.md)
-— the previous uplift; [`permission-gate-tool-call-event.md`](./permission-gate-tool-call-event.md)
+— the previous uplift; [`permission-gate-tool-call-event.md`](../permission-gate-tool-call-event.md)
 — the gate's move to pi's public `tool_call` event, still open.
 
 ---
@@ -231,7 +233,7 @@ this entry.
 **Fixed in the follow-up:** the entry is gone from both lists, and
 `tests/api-model-presets-vs-pi-catalog.test.ts` now holds every curated pick against the
 installed pi's catalogue — see
-[`model-picker-picked-vs-typed.md`](./model-picker-picked-vs-typed.md).
+[`model-picker-picked-vs-typed.md`](../model-picker-picked-vs-typed.md).
 
 ### 7.2 The snapshot will fall behind again
 
@@ -287,7 +289,7 @@ consult the catalogue the picker actually shows).
 
 **Fixed in the follow-up:** the split consults the catalogue the picker shows, so a
 stored model outside the curated picks opens as picked. See
-[`model-picker-picked-vs-typed.md`](./model-picker-picked-vs-typed.md).
+[`model-picker-picked-vs-typed.md`](../model-picker-picked-vs-typed.md).
 
 ## 8. Testing & rollout
 

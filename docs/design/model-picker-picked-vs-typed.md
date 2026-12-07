@@ -2,8 +2,18 @@
 
 **Created:** 2026-10-23
 **Status:** implemented
-**Related:** [`pi-sdk-140-uplift-and-adoption-plan.md`](./pi-sdk-140-uplift-and-adoption-plan.md)
+**Related:** [`pi-sdk-140-uplift-and-adoption-plan.md`](./archive/pi-sdk-140-uplift-and-adoption-plan.md)
 §7.1 and §7.3 — the two findings this note closes.
+
+> **Verified 2026-12-07** against the code at `303c7709` (app 1.7.1, pi 1.8.0).
+>
+> - **Done:** the whole note — `splitModelSelection` consults the catalogue the picker
+>   shows (`src/renderer/hooks/api-config-shared.ts:421-439`), the catalogue travels with
+>   the loaded config (§3.1), and the stale pick is gone (§3.3).
+> - **Open:** §5 — the catalogue is a snapshot of pi's registry, so a model published
+>   after it still cannot be picked, and a builtin cloud provider cannot be typed into
+>   (`src/shared/provider-catalog.ts:90`, `manualModelToggle: false`). Carried in
+>   `ROADMAP.md`, "The catalogue snapshot falls behind".
 
 ---
 
