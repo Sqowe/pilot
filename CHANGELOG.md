@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-07
+
 ### Added
 
 - **Each model set chooses how the provider's prompt cache is kept warm.** For models whose
@@ -1032,7 +1034,8 @@ First stable release of the 3.3.x series. Graduated from 9 beta releases with 30
 
 - Initial release of Open Cowork — open-source AI agent desktop app with one-click install for Windows and macOS
 
-[Unreleased]: https://github.com/sqowe/pilot/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/sqowe/pilot/compare/v1.7.1...HEAD
+[1.7.1]: https://github.com/sqowe/pilot/compare/v1.7.0...v1.7.1
 [1.7.0]: https://github.com/sqowe/pilot/compare/v1.6.2...v1.7.0
 [1.6.2]: https://github.com/sqowe/pilot/compare/v1.6.1...v1.6.2
 [1.6.1]: https://github.com/sqowe/pilot/compare/v1.6.0...v1.6.1
